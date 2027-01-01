@@ -3,8 +3,8 @@
 ## Finished looks like
 A binary with a view of more than 8 MiB (secretmask's MASK_TEXT_MAX since kosmos#12112) and every view at most 16 MiB
 is checked, and stored when it holds nothing. A value secretmask finds on the whole view is still found when its find
-spans at most 64 KiB of non-whitespace and at most half a part (4 MiB) in length, wherever the part boundaries fall;
-beyond that is a stated trade-off (Given up). A binary with any view over 16 MiB is refused as not checked, before
+spans at most 64 KiB of non-whitespace and at most half a part (4 MiB) in length, wherever the part boundaries fall,
+except as listed under Given up; beyond that is a stated trade-off. A binary with any view over 16 MiB is refused as not checked, before
 any masking. (A view can be longer than the runs: the joined views also glue short pieces.)
 
 ## Stack
@@ -54,7 +54,9 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   scan for 56 s. 16 MiB measured about 18 s on ordinary text (denser text or more held values take longer), about twice today's 8 s for a 7 MiB binary, and is likely to cover
   the one file PigeonPete found in the band (11.2 MiB of runs; its largest view, joined views included, was not measured,
   and it is refused if that is over 16 MiB). The time is per view of one binaryClean call: a call masks several views,
-  and a PDF or office file can call it many times. On a view that is mostly blanks each carry reaches half a part, up to
+  and a PDF or office file can call it many times. The data-export scan worker also runs this scan, with 60 s a file and two
+  restarts (engine/dataexport.js SCAN_WAIT_MS, MAX_RESTARTS): a 16 MiB view of dense text with many held values
+  was not timed, and one over 60 s is ended and left out (the safe side; review 6). On a view that is mostly blanks each carry reaches half a part, up to
   doubling the text masked (review 5).
 - Rejected: batching with no overlap (a split value at a boundary is missed: reproduced in the test, fails at overlap 0).
 - Rejected: cutting the overlap forward to the next line break (the first version): it made the overlap shorter than
@@ -64,6 +66,8 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
   on every part, where counting the carry changes only how far back the carry reaches.
 - Parts of a split view are masked with maskUncached (review 5): they are not masked again, and caching them evicted
   the board's stored rows (kosmos#11911). A view in one part keeps mask()'s cache as before.
+- A file with no NUL has identical views (noNul equals the bytes), so its parts are masked twice; skipping a view
+  identical to an earlier one would halve that, left for later (review 6), as it is the same on main.
 - Rejected: returning false on the cap (the PDF and office readers would report "looks like a password").
 
 ## Given up, stated
@@ -82,7 +86,8 @@ with a value held ran out of memory (PigeonPete's measurement); with #12112 alon
 
 ## Weakest premise
 That real secrets are never spread over more than 64 KiB of non-whitespace. The rules with a fixed reach fit inside
-it (private_key, about 12,100 characters); the split-key walks reset their reach at each piece, so their total reach
+it (private_key, about 12,100 characters); a held value's match reaches its own length, and a held file can be up to
+64 KiB (its encoded forms two to three times that), though each of its lines is also held on its own (review 6); the split-key walks reset their reach at each piece, so their total reach
 is unbounded (review 3) and 64 KiB is a trade-off against contrived spreading, not a bound (review 2 showed raw
 characters were the wrong measure). A new fixed-reach rule longer than 64 KiB would need BATCH_OVERLAP raised. What
 would change my mind: a realistic file where the whole view finds a value that no part finds.
