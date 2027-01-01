@@ -1,23 +1,31 @@
 'use strict';
 /**
- * kosmos#10544 poolup slice c2a (plan section 3, "WALK"): storing ONE batch of the walk's pool chunk names. Nothing calls
- * it yet: slice c2b wires it into backupsnapshot's walk, and the coordinator's KOSMOS_BACKUP_POOL switch is off.
+ * kosmos#10544 poolup slice c2a (plan section 3, "WALK"): storing ONE batch of the walk's pool chunk names. Slice c2c
+ * (plan poolmode-10544) calls it from backupsnapshot's walk in pool mode, which nothing in production turns on yet.
  *
  * storeBatch(deps, table, items, ctx, run) -> Promise, never rejected:
  *   deps   { macRequest, fetch?, now?, sleep? }
  *   items  the walk's chunk names in listing order, each { name, seal: () => Buffer } (seal() is called only for a name
  *          that is PUT, and at most IN_WALK_PUT sealed objects are held at once). It is called once per name, and a
  *          second time only for a name PUT, then proved by a HEAD after a 412 and demoted by the extend that followed,
- *          which goes round once more (review c2a r3 N1): so seal() must be callable again, never a one-shot
- *   ctx    { owner: '<org>/<account>', epoch, period, floorMs (the manifest lock), bucket? }
+ *          or PUT with a 200 whose lock was short and demoted by the extend that followed; either goes round once more
+ *          (review c2a r3 N1): so seal() must be callable again, never a one-shot
+ *   ctx    { owner: '<org>/<account>', epoch, period, floorMs (the manifest lock), bucket?, demotedBefore? }
+ *          demotedBefore (kosmos#10544 c2c): a Set or an Array of the names the run's extend pass already demoted, so a
+ *          second demotion of one of them here is the P3 access fault at once. Anything else given ends weekly.
  *   run    the walk's RUNNING CHARGE, changed in place, in objects AND sealed bytes (plan section 3):
  *          { charge: { objects, bytes }, worstCase: { objects, bytes }, weeklyCost: { objects, bytes } }. A worstCase
  *          count may be null (no limit). A grant or extend that would take charge past worstCase is not asked for (ended
  *          'budget'), and an answer whose `remaining` is below weeklyCost ends the batch the same way once the links
- *          already granted are used, so a demotion in the walk never spends the fallback's room.
- * Answers { ok: true, proved, bucketPrefix } or { ok: false, end, because, code?, proved, bucketPrefix }, where proved
- * is a Map name -> { key, lockedUntilMs } of the names settled before it ended, and bucketPrefix the run's bucket (ctx's,
- * or the first answer's; null when none was named). end is one of:
+ *          already granted are used, so a demotion in the walk never spends the fallback's room. Its in-walk extends
+ *          stop between batches of 500 as the extend pass does with ctx.weeklyCost (c2c D16).
+ * Answers { ok: true, proved, bucketPrefix, remaining, chargeAtRemaining, demoted } or { ok: false, end, because, code?,
+ * moved?, grantedPeriod?, proved, bucketPrefix, remaining, chargeAtRemaining, demoted }, where proved is a Map name ->
+ * { key, lockedUntilMs } of the names settled before it ended, and bucketPrefix the run's bucket (ctx's, or the first
+ * answer's; null when none was named). kosmos#10544 c2c: remaining is the last non-null figure a grant or extend answer
+ * gave (null when none did), chargeAtRemaining a copy of run.charge taken when it was recorded (null with it), demoted
+ * every name an in-walk extend demoted, ok or not, less ctx.demotedBefore; moved ('epoch' or 'bucket') rides every moved
+ * ending, grantedPeriod a newPeriod ending (the grant's period). end is one of:
  *   weekly   a transient (retry classes, a lost answer, a HEAD that cannot be read, the table not written): seals kept
  *   access   an access fault (plan section 3's rules; c1's for extends), or a name an extend leaves unproved a second
  *            time in one run (P3: no further trip past its two named exceptions); the caller sets accessFaultSince
@@ -55,7 +63,7 @@
  * less LINK_MARGIN_MS. A link is never used past it.
  */
 const up = require('./backupupload');
-const { extendPass, LINK_MARGIN_MS, endOfAnswer } = require('./backuppoolextend');
+const { extendPass, LINK_MARGIN_MS, endOfAnswer, lowLeft: lowLeftOf } = require('./backuppoolextend');
 
 const IN_WALK_PUT = 16;       // plan section 3's bound: at most 16 sealed objects held (64 MiB at 4 MiB chunks), review c2a r1 B1
 const HEAD_BATCH = up.MAX_PER_GRANT;
@@ -95,8 +103,12 @@ async function storeBatch(deps, table, items, ctx, run) {
   // The run's bucket: ctx's, or fixed by the first answer that names one. Returned on every answer as bucketPrefix, so
   // the caller can record it on a new pool block (plan section 1, review c2a r5 W1).
   let runBucket = null;
-  const bucketOut = () => ({ bucketPrefix: runBucket ? runBucket.prefix : null });
-  const stop = (end, because, code) => Object.assign({ ok: false, end, because, proved }, code ? { code } : {}, bucketOut());
+  // kosmos#10544 c2c: the last non-null remaining and the charge when it was read; the in-walk extends' demotions.
+  let lastRem = null, lastRemCharge = null;
+  const demotedList = [];
+  let before = new Set();
+  const bucketOut = () => ({ bucketPrefix: runBucket ? runBucket.prefix : null, remaining: lastRem, chargeAtRemaining: lastRemCharge, demoted: demotedList.slice() });
+  const stop = (end, because, code, extra) => Object.assign({ ok: false, end, because, proved }, code ? { code } : {}, extra || {}, bucketOut());
   const count = (v) => Number.isSafeInteger(v) && v >= 0;
   const limit = (v) => v === null || count(v);
   const pair = (x, ok) => x && typeof x === 'object' && ok(x.objects) && ok(x.bytes);
@@ -106,6 +118,10 @@ async function storeBatch(deps, table, items, ctx, run) {
   if (typeof ctx.owner !== 'string' || !/^[^/]+\/[^/]+$/.test(ctx.owner)) return stop('weekly', 'the pool walk: no member <org>/<account> to check keys against');
   if (!run || !pair(run.charge, count) || !pair(run.worstCase, limit) || !pair(run.weeklyCost, count)) return stop('weekly', 'the pool walk: no running charge in objects and bytes');
   if (!Array.isArray(items)) return stop('weekly', 'the pool walk: the names are not a list');
+  // A string is iterable too, and would seed its characters (plan poolmode-10544 review 4 N16).
+  if (ctx.demotedBefore !== undefined && !(ctx.demotedBefore instanceof Set) && !Array.isArray(ctx.demotedBefore)) return stop('weekly', 'the pool walk: the names demoted before are not a Set or a list');
+  before = new Set(ctx.demotedBefore || []);
+  const noteRemaining = (rem) => { if (rem !== null && rem !== undefined) { lastRem = rem; lastRemCharge = { objects: run.charge.objects, bytes: run.charge.bytes }; } };
   const now = deps.now || Date.now;
   const fetchFn = deps.fetch || globalThis.fetch;
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -114,7 +130,7 @@ async function storeBatch(deps, table, items, ctx, run) {
   const fixBucket = (prefix) => { if (!runBucket && prefix) runBucket = { prefix }; };
   const journalBroke = 'the pool walk: the pool name table could not be written';
   const journal = async (job) => { try { return await job(); } catch { return null; } };
-  const refused = (out, what) => { const { end, code } = endOfAnswer(out); return stop(end, `the pool walk: ${(out && out.because) || `the ${what} was refused`}`, code); };
+  const refused = (out, what) => { const { end, code, moved } = endOfAnswer(out); return stop(end, `the pool walk: ${(out && out.because) || `the ${what} was refused`}`, code, moved ? { moved } : null); };
   // The pool-head route not offered, or the relay unable to sign it while it holds an org key in process: pool-off for a
   // day (plan section 2b), never an access fault (review c2a r2 W3). Anything else as endOfAnswer reads it.
   const headRefused = (out) => {
@@ -137,7 +153,7 @@ async function storeBatch(deps, table, items, ctx, run) {
     return true;
   };
   const refund = (objects, bytes) => { run.charge.objects -= objects; run.charge.bytes -= bytes; };
-  const lowLeft = (rem) => !!rem && ((rem.objects !== null && rem.objects < run.weeklyCost.objects) || (rem.bytes !== null && rem.bytes < run.weeklyCost.bytes));
+  const lowLeft = (rem) => lowLeftOf(rem, run.weeklyCost);   // one shared test (plan poolmode-10544 section 6)
   const lowStop = () => stop('budget', 'the pool walk: the relay has less left than a weekly backup needs');
   const deadlineOf = (askedAt, lifetimeMs) => (Number.isFinite(lifetimeMs) ? askedAt + lifetimeMs - LINK_MARGIN_MS : -Infinity);
   try {
@@ -155,18 +171,21 @@ async function storeBatch(deps, table, items, ctx, run) {
     // Extend `names` in one extendPass (c1's rules, pass-wide); a name left unproved goes to `cands` or `fresh`. A name
     // an extend leaves unproved a SECOND time in this run, whichever extend did it first (step 1's or a round's), is an
     // access fault: P3 allows one extend and the HEAD-proved name's extend, no more (review c2a r8 W1).
-    const demotedOnce = new Set();
+    const demotedOnce = new Set(before);
     const extend = async (names, cands, fresh) => {
       if (!names.length) return null;
       if (!charge(names.length, 0)) return stop('budget', 'the pool walk: extending would pass the running charge');
-      const r = await extendPass({ macRequest: deps.macRequest, fetch: fetchFn, now }, table, names, { owner: ctx.owner, epoch: ctx.epoch, floorMs: ctx.floorMs, bucket: runBucket });
+      const r = await extendPass({ macRequest: deps.macRequest, fetch: fetchFn, now }, table, names, { owner: ctx.owner, epoch: ctx.epoch, floorMs: ctx.floorMs, bucket: runBucket, weeklyCost: run.weeklyCost });
       // Charged at what was asked, an upper bound on the relay's count (c1): unasked names are given back.
       refund(names.length - r.asked.length, 0);
       if (r.bucketPrefix) fixBucket(r.bucketPrefix);
+      noteRemaining(r.remaining);
+      // Its demotions, ok or not, before the branch below (plan poolmode-10544 section 9, review 5 W1).
+      for (const name of r.demoted || []) if (!before.has(name) && !demotedList.includes(name)) demotedList.push(name);
       if (!r.ok) {
         // What the pass extended before it ended is settled all the same: proved lists every name settled (review c2a r3 N2).
         for (const name of r.extended) { const e = await table.entry(name); if (e && e.proved && e.proved.lock >= ctx.floorMs) settle(name, e.proved.lock); }
-        return stop(r.end, r.because, r.code);
+        return stop(r.end, r.because, r.code, r.moved ? { moved: r.moved } : null);
       }
       for (const name of names) {
         const e = await table.entry(name);
@@ -280,9 +299,10 @@ async function storeBatch(deps, table, items, ctx, run) {
           return refused(g.out, 'pool grant');
         }
         fixBucket(g.bucketPrefix);
+        noteRemaining(g.remaining);
         // A grant in another period than the run's (this Mac's clock behind the relay's across Monday 00:00 UTC) is
         // charged against another week: the batch ends, as today's walk ends on a new period (review c2a r6 N2).
-        if (g.period && g.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g.period}, not ${ctx.period}`);
+        if (g.period && g.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g.period}, not ${ctx.period}`, undefined, { grantedPeriod: g.period });
         // A low remaining ends the batch once this grant's links, already counted, are used (review c2a r1 W5).
         let low = lowLeft(g.remaining);
         // A regrant refused by the budget or a low remaining leaves its name a CANDIDATE; the group's other links,
@@ -318,7 +338,8 @@ async function storeBatch(deps, table, items, ctx, run) {
                 if (!reached(g2.out)) refund(1, object.length);
                 return refused(g2.out, 'pool grant');
               }
-              if (g2.period && g2.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g2.period}, not ${ctx.period}`);
+              noteRemaining(g2.remaining);
+              if (g2.period && g2.period !== ctx.period) return stop('newPeriod', `the pool walk: the grant is for ${g2.period}, not ${ctx.period}`, undefined, { grantedPeriod: g2.period });
               if (lowLeft(g2.remaining)) low = true;
               link = g2.uploads[0]; until = deadlineOf(askedAt2, g2.lifetimeMs); regranted = true; tries = -1;
               continue;

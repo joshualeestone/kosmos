@@ -9,7 +9,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const http = require('node:http');
 const crypto = require('node:crypto');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolwalk-10544-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
@@ -24,8 +23,6 @@ const md5b64 = (b) => crypto.createHash('md5').update(b).digest('base64');
 const md5hex = (b) => crypto.createHash('md5').update(b).digest('hex');
 const pname = (i) => crypto.createHash('sha256').update(`pool ${i}`).digest('hex');
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
-const amzDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-const SIGNED = 'content-length;content-md5;host;if-none-match;x-amz-object-lock-mode;x-amz-object-lock-retain-until-date';
 const OWNER = 'org1/acct1';
 const DAY = 86400 * 1000;
 const FLOOR = Date.now() + 20 * DAY;   // the manifest lock: a 33-day grant or extension is past it
@@ -34,96 +31,11 @@ const bytesOf = (i) => crypto.createHash('sha512').update(`bytes ${i}`).digest()
 const object = (i) => Buffer.from(bytesOf(i));
 const item = (i, calls) => ({ name: pname(i), seal: () => { if (calls) calls.push(i); return object(i); } });
 
-/* The bucket. `stored` key -> bytes; `script` key -> [[status, headers, body]] answered first, one per request. */
-async function bucket() {
-  const stored = new Map(), script = new Map(), seen = [], retained = new Map();
-  const srv = http.createServer((req, res) => {
-    const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => {
-      const u = new URL(req.url, 'http://x');
-      const key = decodeURIComponent(u.pathname).replace(/^\/bucket2?\//, '');
-      const kind = u.searchParams.has('retention') ? 'RETENTION' : req.method;
-      seen.push([kind, key]);
-      const q = script.get(`${kind} ${key}`);
-      if (q && q.length) { const [status, headers, body] = q.shift(); res.writeHead(status, headers || {}); return res.end(body || ''); }
-      if (kind === 'RETENTION') {
-        if (!stored.has(key)) { res.statusCode = 404; return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
-        retained.set(key, true); res.statusCode = 200; return res.end();
-      }
-      if (req.method === 'HEAD') {
-        const b = stored.get(key);
-        if (!b) { res.statusCode = 404; return res.end(); }
-        res.writeHead(200, { etag: `"${md5hex(b)}"`, 'content-length': String(b.length) });
-        return res.end();
-      }
-      const body = Buffer.concat(parts);
-      if (req.headers['content-md5'] !== md5b64(body)) { res.statusCode = 400; return res.end('<Error><Code>BadDigest</Code></Error>'); }
-      if (req.headers['if-none-match'] === '*' && stored.has(key)) { res.statusCode = 412; return res.end('<Error><Code>PreconditionFailed</Code></Error>'); }
-      stored.set(key, body); res.writeHead(200, { etag: `"${md5hex(body)}"` }); res.end();
-    });
-  });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const base = `http://127.0.0.1:${srv.address().port}`;
-  return { stored, script, seen, retained, base, close: () => new Promise((r) => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(r); }) };
-}
-const link = (b, key, signedAt, expires, signed, extra = '') => `${b.base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=${expires}&X-Amz-SignedHeaders=${signed}${extra}&X-Amz-Signature=abc`;
-
-/* The coordinator: a pool row for every name it granted or was told of (`rows`). `remaining` on every grant; `refuse`
-   (route) -> an answer to return instead. */
-function coordinator(b, opts) {
-  const o = opts || {};
-  const rows = new Set(o.rows || []);
-  const forget = new Set(o.forget || []);   // names the pool-head route answers unknown although a row exists
-  const gone = o.gone || new Set();          // names whose row the relay purged: unknown to every route until granted again
-  const calls = [];
-  const macRequest = async (method, route, body) => {
-    calls.push([route, body]);
-    if (o.refuse && o.refuse[route]) return o.refuse[route];
-    if (o.after) o.after(route);
-    const now = Date.now();
-    if (route === up.GRANT_ROUTE) {
-      o.grants = (o.grants || 0) + 1;
-      const seg = o.altBucket && o.grants > 1 ? '/bucket2/' : '/bucket/';
-      const expMs = now + 15 * 60 * 1000;
-      const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
-      const retain = iso(signedAt + 33 * DAY);
-      const pool_uploads = body.pool.map((p) => {
-        rows.add(p.name); gone.delete(p.name);
-        const key = keyOf(p.name);
-        return { key, url: link(b, key, signedAt, 900, SIGNED).replace('/bucket/', seg), headers: { 'content-md5': p.md5, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
-      });
-      const data = { epoch: 1, period: (o.grantPeriodSeq && o.grantPeriodSeq.shift()) || o.grantPeriod || THIS_WEEK, retain_until: retain, expires_at: iso(expMs), uploads: [], pool_uploads };
-      if (o.remainingSeq && o.remainingSeq.length) data.remaining = o.remainingSeq.shift(); else if (o.remaining) data.remaining = o.remaining;
-      return { ok: true, data };
-    }
-    if (route === up.POOL_HEAD_ROUTE) {
-      const expMs = now + 5 * 60 * 1000;
-      const signedAt = Math.floor(expMs / 1000) * 1000 - 5 * 60 * 1000;
-      const heads = [], unknown = [];
-      for (const n of body.names) {
-        if (!(rows.has(n) && !forget.has(n) && !gone.has(n))) { unknown.push(n); continue; }
-        // A name in `short` is signed 180 s later for 120 s: it ends with the answer, but lives 120 s (W1 of round 6).
-        const url = o.short && o.short.includes(n) ? link(b, keyOf(n), signedAt + 180 * 1000, 120, 'host') : link(b, keyOf(n), signedAt, 300, 'host');
-        heads.push({ key: keyOf(n), url: o.headBucket2 ? url.replace('/bucket/', '/bucket2/') : url });
-      }
-      return { ok: true, data: { epoch: 1, expires_at: iso(expMs), heads, unknown } };
-    }
-    if (route === up.EXTEND_ROUTE) {
-      const expMs = now + 15 * 60 * 1000;
-      const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
-      const retain = iso(signedAt + (o.extendLockDays || 33) * DAY);
-      const xml = up.retentionXml(retain);
-      const extensions = [], unknown = [];
-      for (const n of body.names) {
-        if (!rows.has(n) || gone.has(n) || (o.extendForget && o.extendForget.includes(n))) { unknown.push(n); continue; }
-        const xurl = link(b, keyOf(n), signedAt, 900, 'content-length%3Bcontent-md5%3Bhost', '&retention=');
-        extensions.push({ key: keyOf(n), url: o.extendBucket2 ? xurl.replace('/bucket/', '/bucket2/') : xurl, headers: { 'content-md5': md5b64(Buffer.from(xml)) }, body: xml });
-      }
-      return { ok: true, data: { epoch: 1, period: THIS_WEEK, retain_until: retain, expires_at: iso(expMs), extensions, unknown, allowance: { objects: 1000, bytes: null }, remaining: o.extendRemaining || { objects: 990, bytes: null }, pool_lists_remaining: 39, manifests_remaining: 20 } };
-    }
-    throw new Error(`unexpected route ${route}`);
-  };
-  return { macRequest, calls, rows, routes: () => calls.map(([r]) => r) };
-}
+/* The bucket and the coordinator are the shared fake (test-support/poolfake-10544.js, moved there in c2c). These tests
+   keep c2a's shapes: a 33-day lock from the link's signed start, and an /extend remaining whose bytes are null. */
+const fake = require('../test-support/poolfake-10544');
+const bucket = fake.bucket, link = fake.link;
+const coordinator = (b, opts) => fake.coordinator(b, Object.assign({ owner: OWNER, epoch: 1, lock33: true, nullBytes: true }, opts));
 
 let tn = 0;
 const newTable = async () => { tn += 1; return pt.startTable(`o${tn}`, `m${tn}`, bs.forEpoch({}, '1', { memberKeyId: 'ab'.repeat(16) })); };
@@ -365,7 +277,7 @@ test('a CANDIDATE whose HEAD matches this period\'s seal is settled at that peri
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(c.routes(), [up.POOL_HEAD_ROUTE]);
   const lock = pw.headLockOf({ period: THIS_WEEK });
-  assert.ok(lock >= FLOOR, 'the test premise: W52\'s lowest lock is past the floor');
+  assert.ok(lock >= FLOOR, `the test premise: ${THIS_WEEK}'s lowest lock is past the floor`);
   assert.equal(r.proved.get(pname(1)).lockedUntilMs, lock);
   assert.equal((await t.entry(pname(1))).proved.lock, lock);
   assert.deepEqual(run.charge, { objects: 0, bytes: 0 }, 'a HEAD spends nothing');

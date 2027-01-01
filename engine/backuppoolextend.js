@@ -51,6 +51,19 @@
  * Mac's own fetch refusing a request, a failed journal write of a prove or a NoSuchKey demotion) is access instead once
  * the pass has a 403 and a NoSuchKey (the third 403 rule).
  * The re-gate (plan section 3, RE-GATE) is the caller's: `demoted` are the names that now cost today's cost.
+ * kosmos#10544 c2c (plan poolmode-10544 sections 2, 5, 9):
+ *   ctx.weeklyCost (optional, { objects, bytes }): after each passing batch but the last, the pass goes on only while
+ *     batchFits(the last answer's remaining, the next batch's size, weeklyCost) holds; otherwise, once the end-of-pass 403
+ *     rules below have been applied, it ends 'budget' (D16). Absent, the pass runs every batch as before.
+ *   Every stop on a moved answer carries `moved`: 'epoch' (otherEpoch) or 'bucket' (otherBucket).
+ * shortNamesOf(table, predicted, floorMs, pause?)   the distinct predicted names PROVED with a lock below floorMs, in
+ *   first-seen order, lapsed locks included (what the pass sends); awaits pause() every SHORT_YIELD_NAMES names.
+ * lowLeft(remaining, weeklyCost)   a remaining below a weekly run (a null figure or field reads as no limit, as before).
+ * batchFits(remaining, n, weeklyCost)   remaining.objects - n >= weeklyCost.objects and remaining.bytes >= weeklyCost.bytes;
+ *   false on any null or non-integer field (fails closed).
+ * roomLeft(R, A, charge, worstCase, weeklyCost)   for objects and bytes, R - (charge - A) >= weeklyCost + max(0, worstCase -
+ *   charge): what the relay last said it had, less what this run charged since, covers the weekly fallback on top of all
+ *   this run may still spend. false on any null or non-integer field of any argument (fails closed).
  */
 const up = require('./backupupload');
 
@@ -66,11 +79,51 @@ const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_m
 // Transient by code: a replay refused after askSigned's one fresh signature. (This Mac's clock outside the relay's
 // window arrives as a 401 with no code, handled in endOf, review c1 r5.)
 const WEEKLY_CODES = new Set(['replayed']);
+const SHORT_YIELD_NAMES = 5000;    // a turn for the event loop every this many names (plan poolmode-10544 section 5)
+
+const isInt = (v) => Number.isSafeInteger(v);
+const fullPair = (x) => !!x && typeof x === 'object' && isInt(x.objects) && isInt(x.bytes);
+/* A remaining below a weekly run: storeBatch's test on every grant and extend answer. A null figure, or a null field,
+   reads as no limit there (c2a's callers and tests rest on it). */
+function lowLeft(rem, weeklyCost) {
+  return !!rem && ((rem.objects !== null && rem.objects < weeklyCost.objects) || (rem.bytes !== null && rem.bytes < weeklyCost.bytes));
+}
+/* The next extend batch of n names still leaves the weekly fallback its room: the relay charges an extend one object per
+   known name and no bytes. Fails closed on any null or non-integer field. */
+function batchFits(rem, n, weeklyCost) {
+  if (!fullPair(rem) || !fullPair(weeklyCost) || !isInt(n)) return false;
+  return rem.objects - n >= weeklyCost.objects && rem.bytes >= weeklyCost.bytes;
+}
+/* What the relay last said it had (R, when the run's charge was A), less what the run charged since, must cover the
+   weekly fallback on top of all the run may still spend (worstCase less charge). Fails closed on any null field. */
+function roomLeft(R, A, charge, worstCase, weeklyCost) {
+  if (![R, A, charge, worstCase, weeklyCost].every(fullPair)) return false;
+  for (const x of ['objects', 'bytes']) {
+    if (R[x] - (charge[x] - A[x]) < weeklyCost[x] + Math.max(0, worstCase[x] - charge[x])) return false;
+  }
+  return true;
+}
+/* The distinct predicted names whose entry is PROVED with a lock below floorMs (lapsed locks included), in first-seen
+   order: exactly what extendPass sends. One filter for the pass and for the caller's pre-charge (plan section 5, D9). */
+async function shortNamesOf(table, predicted, floorMs, pause = () => new Promise((r) => setImmediate(r))) {
+  const short = [];
+  const seen = new Set();
+  let n = 0;
+  for (const name of predicted || []) {
+    if (++n % SHORT_YIELD_NAMES === 0) await pause();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const e = table.names.get(name);
+    if (e && e.proved && e.proved.lock < floorMs) short.push(name);
+  }
+  return short;
+}
 
 function endOf(out) {
   const code = out && out.code ? out.code : (up.refusalOfAnswer(out || {}) || {}).code || null;
-  if (out && out.otherEpoch !== undefined) return { end: 'moved', code: null };
-  if (out && out.otherBucket) return { end: 'moved', code: null };
+  // kosmos#10544 c2c: which move, since the run rotates on a bucket change and never on an epoch change.
+  if (out && out.otherEpoch !== undefined) return { end: 'moved', code: null, moved: 'epoch' };
+  if (out && out.otherBucket) return { end: 'moved', code: null, moved: 'bucket' };
   if (code === 'backup_pool_off') return { end: 'poolOff', code };
   if (code && STATE_CODES.has(code)) return { end: 'member', code };
   if (code && WEEKLY_CODES.has(code)) return { end: 'weekly', code };
@@ -94,7 +147,7 @@ async function extendPass(deps, table, predicted, ctx) {
   const now = (deps && deps.now) || Date.now;
   const fetchFn = (deps && deps.fetch) || globalThis.fetch;
   const done = { asked: [], charged: 0, extended: [], demoted: [] };
-  const stop = (end, because, code) => Object.assign({ ok: false, end, because }, code ? { code } : {}, done);
+  const stop = (end, because, code, extra) => Object.assign({ ok: false, end, because }, code ? { code } : {}, extra || {}, done);
   // The caller's own input, checked before any request: nothing reached the relay, so never an access fault (review c1 r2).
   if (!deps || typeof deps.macRequest !== 'function') return stop('weekly', 'the extend pass: no signed-request function');
   if (!table || !(table.names instanceof Map)) return stop('weekly', 'the extend pass: no pool name table');
@@ -118,14 +171,7 @@ async function extendPass(deps, table, predicted, ctx) {
     let sawNoSuchKey = false;
     // A bucket holder with no prefix is no bucket: the first answer that names one fixes it (review c1 r6 N4).
     let runBucket = ctx && ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
-    const short = [];
-    const seen = new Set();
-    for (const n of predicted || []) {
-      if (seen.has(n)) continue;
-      seen.add(n);
-      const e = table.names.get(n);
-      if (e && e.proved && e.proved.lock < ctx.floorMs) short.push(n);
-    }
+    const short = await shortNamesOf(table, predicted, ctx.floorMs);
     for (let i = 0; i < short.length; i += EXTEND_BATCH) {
       const names = short.slice(i, i + EXTEND_BATCH);
       const askedAt = now();
@@ -135,8 +181,8 @@ async function extendPass(deps, table, predicted, ctx) {
         // Only a request refused before sending (no status, no answer, not a lost one) is left out.
         const o = a.out || {};
         if (o.grantSpent || o.status !== undefined || o.retryLater || o.reached) done.asked.push(...names);
-        const { end, code } = endOf(a.out);
-        return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code);
+        const { end, code, moved } = endOf(a.out);
+        return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code, moved ? { moved } : null);
       }
       done.asked.push(...names);
       done.charged += a.extensions.size;
@@ -192,6 +238,14 @@ async function extendPass(deps, table, predicted, ctx) {
       if (denied.length && sawNoSuchKey) return stop('access', 'the extend pass: a 403 in a pass that also answered NoSuchKey is a denial');
       // Two or more, so one missing object in a short first answer cannot end the pass before later answers (review c1 r7 W1).
       if (denied.length >= 2 && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
+      // kosmos#10544 c2c D16: between batches, the next one must leave the weekly fallback its room. The pass's own 403
+      // rules come first (the end-of-pass test below), so this stop never hides an access fault (review 18 N7).
+      const next = short.length - (i + EXTEND_BATCH);
+      if (ctx.weeklyCost && next > 0 && !batchFits(done.remaining, Math.min(next, EXTEND_BATCH), ctx.weeklyCost)) {
+        if (denied.length && denied.length === sent) return stop('access', `the extend pass: every retention request was refused (403 AccessDenied, ${denied.length})`);
+        for (const name of denied) if (!(await journal(() => demote(name)))) return stop('weekly', journalBroke);
+        return stop('budget', 'the extend pass: the relay has too little left for the next batch and a weekly backup');
+      }
     }
     // The pass is over. Its only request answered 403: access, the residual (S3 gives a key that cannot list no other
     // sign of a missing object). Otherwise some requests answered other than 403, and those 403s are read as missing:
@@ -205,4 +259,4 @@ async function extendPass(deps, table, predicted, ctx) {
   }
 }
 
-module.exports = { extendPass, EXTEND_BATCH, LINK_MARGIN_MS, endOfAnswer: endOf };
+module.exports = { extendPass, shortNamesOf, lowLeft, batchFits, roomLeft, EXTEND_BATCH, LINK_MARGIN_MS, endOfAnswer: endOf };
