@@ -1,7 +1,8 @@
 /**
  * kosmos#12108: binaryClean took a binary file's printable runs with match(/[\x20-\x7e\t]{8,}/g), which overflows
  * V8's regex stack on one run of 8 MiB or more (the file was refused by an exception, at a length that depends on V8).
- * Runs are now matched as {8} followed by *, and a run longer than 4 MiB refuses the file before mask() sees it.
+ * Runs are now matched as {8} followed by *, and a raw printable run longer than 4 MiB throws RUN_TOO_LONG before
+ * mask() sees it, which every caller reports as not checked, as it did the overflow.
  */
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const test = require('node:test');
@@ -9,25 +10,35 @@ const assert = require('node:assert/strict');
 const bs = require('./backupscan');
 
 const MIB = 1024 * 1024;
-const run = (len) => Buffer.concat([Buffer.from([0]), Buffer.from('word '.repeat(Math.ceil(len / 5)).slice(0, len))]);
+const text = (len) => Buffer.from('word '.repeat(Math.ceil(len / 5)).slice(0, len));
+const run = (len) => Buffer.concat([Buffer.from([0]), text(len)]);
+const TOO_LONG = { code: 'RUN_TOO_LONG' };
+const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WAVEfmt '), Buffer.alloc(16)]);
 
-// binaryClean is called directly: scanFile turns an exception into the same refusal as a credential, so only a
-// direct call can tell a refusal from a throw.
-test('#12108 one 9 MiB run is refused by the length cap, not by an exception', () => {
-  assert.equal(bs.binaryClean(run(9 * MIB)), false);
-  assert.equal(bs.scanFile('agents/a/min.bin', run(9 * MIB)).action, 'skip');
+// binaryClean is called directly: scanFile turns an exception into a refusal, so only a direct call shows which.
+test('#12108 one 9 MiB run throws RUN_TOO_LONG (not a regex overflow), and scanFile reports it as not checked', () => {
+  assert.throws(() => bs.binaryClean(run(9 * MIB)), TOO_LONG);
+  assert.deepEqual(bs.scanFile('agents/a/min.bin', run(9 * MIB)), { action: 'skip', why: 'could not be checked' });
 });
 
-test('#12108 a clean run of exactly 4 MiB is checked and stored; one byte longer is refused', () => {
+test('#12108 a clean run of exactly 4 MiB is checked and stored; one byte longer throws', () => {
   assert.equal(bs.binaryClean(run(4 * MIB)), true);
-  assert.equal(bs.binaryClean(run(4 * MIB + 1)), false);
+  assert.throws(() => bs.binaryClean(run(4 * MIB + 1)), TOO_LONG);
 });
 
-test('#12108 the cap also applies to a run only the joined view assembles (3 MiB + lone byte + 3 MiB)', () => {
-  const half = Buffer.from('word '.repeat((3 * MIB) / 5));
-  const f = Buffer.concat([Buffer.from([0]), half, Buffer.from([1]), half]);
-  assert.equal(bs.binaryClean(f), false);
-  assert.equal(bs.binaryClean(Buffer.concat([Buffer.from([0]), half, Buffer.from([1, 1]), half])), true, 'CONTROL: two-byte gap, never joined, two 3 MiB runs');
+test('#12108 the joined view is not capped: 3 MiB + lone byte + 3 MiB joins into one 6 MiB run, checked as on main', () => {
+  const half = text(3 * MIB);
+  assert.equal(bs.binaryClean(Buffer.concat([Buffer.from([0]), half, Buffer.from([1]), half])), true);
+});
+
+test('#12108 6 MiB of short lines after a NUL is checked and stored, as on main', () => {
+  const lines = Buffer.from(('word '.repeat(15) + 'end\n').repeat(Math.ceil((6 * MIB) / 79)));
+  assert.equal(bs.binaryClean(Buffer.concat([Buffer.from([0]), lines])), true);
+});
+
+test('#12108 the cap applies to the plain runs view alone (a media file, where the joined view does not run)', () => {
+  assert.throws(() => bs.binaryClean(Buffer.concat([WAV, Buffer.from([0x80, 0x80]), text(4 * MIB + 1)])), TOO_LONG);
+  assert.equal(bs.binaryClean(Buffer.concat([WAV, Buffer.from([0x80, 0x80]), text(4 * MIB)])), true, 'CONTROL: exactly 4 MiB');
 });
 
 // The minimum run length, through the product code: a known key cut into 8-character pieces by two-byte gaps (never
@@ -35,8 +46,6 @@ test('#12108 the cap also applies to a run only the joined view assembles (3 MiB
 const KEY = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
 const cut = (n) => KEY.match(new RegExp(`.{1,${n}}`, 'g'));
 const gapped = (parts) => Buffer.concat(parts.flatMap((p, i) => (i ? [Buffer.from([1, 1]), p] : [p])));
-const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WAVEfmt '), Buffer.alloc(16)]);
-
 test('#12108 runs of exactly 8 are kept by the plain runs view (a media file, where the joined view does not run)', () => {
   const at = (n) => Buffer.concat([WAV, Buffer.from([0, 0]), gapped(cut(n).map((p) => Buffer.from(p))), Buffer.from([0, 0])]);
   assert.equal(bs.binaryClean(at(8)), false, '8-character pieces found, not a throw');

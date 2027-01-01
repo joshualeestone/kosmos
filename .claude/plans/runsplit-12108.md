@@ -1,29 +1,33 @@
 # runsplit-12108: binaryClean's runs views must not overflow on one long run (kosmos#12108)
 
 ## Finished looks like
-A file holding a NUL and one printable run longer than 4 MiB is refused by an explicit length cap, at the same
-length on every Node version, without running mask() on it; a run of up to 4 MiB is checked as before. On main such
-a run was refused by a regex stack overflow (RangeError) at a length that depends on V8 and on the run's shape.
-Proven by tests that fail under the {8,} form, with the cap removed, with the cap off by one, and with the joined
-view uncapped.
+A file holding a NUL and one raw printable run longer than 4 MiB is refused as not checked by an explicit length
+cap (RUN_TOO_LONG), at the same length on every Node version, without running mask() on it. Callers see what they saw
+when main's regex overflowed (scanFile, the PDF and office readers all report not checked). Runs of up to 4 MiB, and
+every view main masked whole (the joined views, the PNG text views), are checked as before. Proven by tests that fail
+under the {8,} form, with the cap removed, off by one, or returning false instead of throwing.
 
 ## Change
 - runsOf, and the joined view's runs (from #12107, stacked), match runs as {8} then * instead of {8,}. V8 overflows
   its regex stack on {8,} over one run of 8 MiB or more (measured: 4 MiB fine, 8 MiB RangeError; {8} then * fine on
   a 64 MiB run). The match has to survive the long run for the cap to see it.
-- Both views go through kept(): if any run is longer than MAX_RUN (4 MiB) the view is null and binaryClean returns
-  false before mask() runs. The joined view is capped too, because it can assemble a run longer than any raw one.
+- runsOf (the plain, NUL-removed and PNG profile views) throws RUN_TOO_LONG when a run is longer than MAX_RUN (4 MiB).
+  A throw, not false: the PDF and office readers map false to "looks like a password or key" and an exception to
+  "could not be checked", and main reached them with an exception (review round 7).
+- The joined views are NOT capped (review round 7, BLOCKER): their runs include newlines, and a text store with no
+  newlines joins into one long line that main masked whole and stored (#12105's 8 MiB store test, which a joined cap
+  failed). Capping them would drop files main backed up.
 - Rejected, round 1: split on non-printables plus a length filter. It builds every short piece of a random file: a
   64 MiB random JPEG peaked at 1.6 GB and 1.5 s, against 0.57 GB and 0.2 s with match (0.62 GB and 0.25 s with
   {8} then *).
-- Rejected, round 6: no cap (rounds 1 to 5 of this branch). Without it a long run reaches mask(), whose cost grows
+- Rejected, round 6: no cap (rounds 1 to 5 of this branch). Without it a long raw run reaches mask(), whose cost grows
   with the run: measured under the data-export worker's 1 GB cap with a secret held, a single base64-like run ran out
   of memory at 8 MiB and a "word " run at 16 MiB; on the board's own thread (about 4 GB default heap, where the backup
   snapshot scans), one 64 MiB line with a secret held ran out of memory. Main never reached that, because it threw
   first. Turning a refused file into a crash of the board is worse than refusing it.
 - engine/secretmask.js: not changed. Three of its regexes (FRAGMENT_RUN, unspaced, wordLike) also throw on one run of
-  several MiB; rewriting them made mask() finish at a cost of GBs (reverted in round 3). With the cap, no run longer
-  than 4 MiB reaches them from here. Filed as kosmos#12112, with the existing many-lines case below.
+  several MiB; rewriting them made mask() finish at a cost of GBs (reverted in round 3). The joined and PNG text views
+  can still hand mask() a long line, as on main. Filed as kosmos#12112.
 
 ## Measured at the cap (4 MiB, NUL first, a secret held, 1 GB old-space cap)
 | shape | result |
@@ -35,15 +39,15 @@ view uncapped.
 | base64-like, 64 MiB | refused by the cap in 0.36 s, 0.52 GB |
 
 ## What it gives up
-A single printable run between 4 MiB and the length at which main's regex overflowed (between 4 and 8 MiB,
+A single raw printable run between 4 MiB and the length at which main's regex overflowed (between 4 and 8 MiB,
 depending on shape; a base64-like run overflowed at 6 MiB) was checked on main and is now refused. Those files
 cost main up to 1.4 GB under the worker cap, and are the same shapes that crash the board just above the range.
 
 ## Not changed here: the many-lines case (kosmos#12112)
-Main already runs mask() over the whole printable text of a binary file made of many short lines, up to the 64 MiB
-file limit: 64 MiB of text in 81-byte lines with a NUL took 17 s and 3.7 GB on the board heap with no secret held,
-and ran out of memory with one held. The cap here is per run, so it does not bound that; the fix belongs to mask()'s
-total work and is recorded on kosmos#12112.
+Main already runs mask() over the whole printable text of a binary file made of many short lines, and over the
+joined views' long lines, up to the 64 MiB file limit: 64 MiB of text in 81-byte lines with a NUL took 17 s and
+3.7 GB on the board heap with no secret held, and ran out of memory with one held. The cap here covers only raw runs,
+the one shape main refused; the total-size fix belongs to mask() and is recorded on kosmos#12112.
 
 ## Dropped from the card
 Item 2 (the #5535 split-key test cannot fail) was wrong as a claim about the TEST: its sk-ant- arm passes without the
@@ -53,13 +57,14 @@ joined view, but its password arm fails without it (measured), so the test guard
 binjoin-12105 (PR #12107, same function). Rebase onto main once it merges.
 
 ## Tests
-engine/backupscan-runsplit-12108.test.js (about 2 s): one 9 MiB run is refused by binaryClean (false, not a throw);
-a clean run of exactly 4 MiB is stored and one byte longer refused; 3 MiB + lone byte + 3 MiB is refused (joined
-view) while the same with a two-byte gap is stored (control); and the minimum run length, one case per helper: a key
-in 8-character pieces separated by two-byte gaps in a WAV file (plain runs view only; 7-character pieces stored as the
+engine/backupscan-runsplit-12108.test.js (about 4 s): one 9 MiB run throws RUN_TOO_LONG, and scanFile reports it as
+not checked; a clean run of exactly 4 MiB is stored and one byte longer throws; the same in a WAV file (plain runs
+view alone, exactly 4 MiB stored as the control); 3 MiB + lone byte + 3 MiB, one 6 MiB joined run, is stored (joined
+view uncapped, as on main); 6 MiB of short lines is stored; and the minimum run length, one case per helper: a key in
+8-character pieces separated by two-byte gaps in a WAV file (plain runs view only; 7-character pieces stored as the
 control), and 4 + lone byte + 4 pieces (joined view only; 3 + lone byte + 4 stored as the control).
-Mutants, each measured to fail only its own test: runsOf back to {8,}; no cap; >= instead of >; joined view
-uncapped; joined view at {7}.
+Mutants, each measured to fail: runsOf back to {8,} (the 9 MiB test); no cap and >= instead of > (the cap tests);
+the cap returning false instead of throwing (the cap tests); the joined view at {7} (its boundary test).
 
 ## Weakest premise
 That 4 MiB is a safe run length for every shape on the board and in the worker. It is measured for four shapes
