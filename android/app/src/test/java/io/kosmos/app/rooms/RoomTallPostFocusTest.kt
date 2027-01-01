@@ -43,7 +43,7 @@ class RoomTallPostFocusTest {
         val start = at()
         assertFalse(scroll(0f))
         assertEquals(start, at(), 0f)
-        // Forward is toward the older posts, in a reversed list too.
+        // A positive y is toward the older posts, though the list is reversed.
         assertTrue(scroll(200f))
         val older = at()
         assertTrue("moved: $start to $older", older > start)
