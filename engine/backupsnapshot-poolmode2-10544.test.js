@@ -197,6 +197,8 @@ test('C5 the order: statOf and the gate, then the pass, then the re-gate, then p
     assert.ok(i('gate') < i(up.EXTEND_ROUTE), 'the gate before the first /extend');
     const firstWalk = Math.min(...[i(up.POOL_HEAD_ROUTE), i(up.GRANT_ROUTE)].filter((x) => x >= 0));
     const lastPassExtend = log.slice(0, firstWalk).lastIndexOf(up.EXTEND_ROUTE);
+    assert.ok(Number.isFinite(firstWalk), 'premise: the walk sent a pool-head or a grant');
+    assert.ok(lastPassExtend >= 0, 'premise: the pass sent an /extend before the walk');
     assert.ok(lastPassExtend < i('regate') && i('regate') < firstWalk, 'the re-gate after the pass and before the walk');
   } finally { w.done(); }
 }));
@@ -237,6 +239,13 @@ test('C8 the pass is charged before it is sent: one below the short count ends b
     const r3 = await take(k, w, t, relay(b), {}, { poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length, bytes: 2 ** 30 } }), poolExtendPass: async () => { throw new Error('lost mid-pass'); } });
     assert.equal(r3.pool.end, 'threw');
     assert.equal(r3.pool.charge.objects, 601, 'the pre-charge stands when the pass never answered');
+    // D16 through takeSnapshot (review round 7 W2): the pass gets the gate's weeklyCost, so after the first 500 the
+    // relay's figure, one short of the next 101 and the weekly fallback, stops it: one /extend, end budget.
+    const wk = { objects: 10, bytes: 0 };
+    const c4 = relay(b, { extendRemaining: { objects: wk.objects + 101 - 1, bytes: 2 ** 40 } });
+    const r4 = await take(k, w, t, c4, {}, { poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length + 1000, bytes: 2 ** 40 }, weeklyCost: { ...wk }, remaining: { objects: 100000, bytes: 2 ** 50 } }) });
+    assert.equal(r4.pool.end, 'budget', r4.pool.because);
+    assert.equal(routes(c4).filter((r) => r === up.EXTEND_ROUTE).length, 1);
   } finally { w.done(); }
 }));
 
@@ -793,12 +802,15 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
   const w = tree({ 'a/1.txt': text(20, 'h') });
   const k = keys();
   try {
+    // The gate's race: a deadline 1.5 s ahead and a gate that REJECTS 3 s after the call, long after the race, so a
+    // gate awaited bare ends gate (the reject) and fails here cleanly (review round 7 W1).
     let late = false;
     const cg = relay(b);
-    const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 150 } }, { poolGate: () => new Promise((res) => setTimeout(() => { late = true; res(GO()); }, 400)) });
-    assert.equal(rg.pool.end, 'deadline');
-    await new Promise((res) => setTimeout(res, 500));
-    assert.equal(late, true, 'the late answer came, and was ignored');
+    const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 1500 } }, { poolGate: () => new Promise((res, rej) => setTimeout(() => { late = true; rej(new Error('the gate answered too late')); }, 3000)) });
+    assert.equal(rg.pool.end, 'deadline', rg.pool.because);
+    assert.equal(rg.pool.because, 'the pool gate did not answer before the deadline');
+    await new Promise((res) => setTimeout(res, 1700));
+    assert.equal(late, true, 'the late reject came, and was ignored');
     assert.equal(routes(cg).length, 0);
     const cr = relay(b);
     const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res, rej) => setTimeout(() => rej(new Error('the re-gate answered too late')), 3000)) });   // rejects only long after the race

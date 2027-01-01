@@ -1698,4 +1698,6 @@ function indexCapFor(planGb) {
 
 module.exports = {
   handoverContext,
-  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES, POOL_BATCH_ITEMS };
+  indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES, POOL_BATCH_ITEMS,
+  poolAnswer,   // exported for its unit check (C17): no reachable ending today carries a key outside the named flags
+};
