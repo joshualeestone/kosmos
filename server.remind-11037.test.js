@@ -187,6 +187,9 @@ test('kosmos#12121: GET /api/remind gives a due reminder the sweep is holding it
   assert.equal(d.held.because, 'the agent is not running');
   assert.ok(Number.isFinite(Date.parse(d.held.since)));
   assert.equal(mine.reminders.find((x) => x.id === later.id).held, undefined, 'a reminder not due yet says no reason');
+  const { bo } = twoAgents();
+  const hisDue = reminders.add(bo, { when: { in: '1m' }, text: 'his' }, now - 5 * 60e3).reminder;
+  assert.equal(hisDue.id, due.id, 'same id, so only the name tells the two apart');
   const his = await (await call('GET', '/api/remind', null, boTok)).json();
-  assert.ok(his.reminders.every((x) => x.held === undefined), 'another agent never sees a reason');
+  assert.equal(his.reminders.find((x) => x.id === due.id).held, undefined, 'another agent never sees a reason');
 });

@@ -316,6 +316,14 @@ function tellableCard(c) {
     && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
 }
 
+/* kosmos#12121: why a running agent's card cannot take a reminder now, in the words the board log and kosmos remind list
+   show. A blocked or needs_you card names its state, so a standing report (kosmos report show) is the first place looked. */
+function untellableWhy(card) {
+  const st = card && typeof card.state === 'string' ? card.state : '';
+  if (st === 'blocked' || st === 'needs_you') return 'its card reads ' + st + ' (kosmos report show says why), so Kosmos does not type into it';
+  return 'the agent is not at its prompt, or cannot be typed into' + (st ? ' (its card reads ' + st + ')' : '');
+}
+
 /* The line typed into the agent. It starts with "Kosmos:", so a reminder's text can never be read as a slash command. */
 function lineFor(r, now = Date.now(), card = null) {
   const set = Date.parse(r.setAt);
@@ -394,7 +402,7 @@ function sweep(o = {}) {
         if (o.allowed !== true) { results.push({ ...item, act: 'held', because: 'Kosmos does not type into agents now' }); continue; }
         const card = cards.get(name);
         if (!card) { results.push({ ...item, act: 'held', because: 'the agent is not running' }); continue; }
-        if (!tellableCard(card)) { results.push({ ...item, act: 'held', because: 'the agent is not at its prompt, or cannot be typed into' }); continue; }
+        if (!tellableCard(card)) { results.push({ ...item, act: 'held', because: untellableWhy(card) }); continue; }
         /* kosmos#8581, as missedtell: also an agent another sweep typed into this last minute (o.recentTyped, session -> ms). */
         const typedRecently = o.recentTyped instanceof Map && now - (Number(o.recentTyped.get(name)) || -Infinity) < 60 * 1000;
         if (typedTo.has(name) || typedRecently) { results.push({ ...item, act: 'held', because: 'one line to an agent per minute' }); continue; }
@@ -427,7 +435,7 @@ function sweep(o = {}) {
    was logged. `said` (a Map kept by the caller across passes, "name#id" -> { because, since, logged, loggedAt }) holds
    each held reminder's current reason and when it began, updated every pass, and, apart from it, the reason last logged:
    a line is logged once per reason, and on a change only once HELD_LINE_GAP_MS has passed since the last line, so an
-   agent that flips between two reasons every minute cannot fill the log. A missed or errored reminder is logged at once.
+   agent that flips between two reasons every minute cannot fill the log. A missed reminder is logged at once.
    Keys for reminders no longer in this pass's results are dropped. With no `said`, the module's own book is used, which
    heldFor reads for kosmos remind list (GET /api/remind). */
 const HELD_LINE_GAP_MS = 10 * 60 * 1000;
@@ -446,7 +454,7 @@ function heldLines(results, said, now = Date.now()) {
     const e = last && last.because === because ? last : { because, since: now, logged: last ? last.logged : null, loggedAt: last ? last.loggedAt : null };
     book.set(key, e);
     if (e.logged === because) continue;
-    if (e.logged !== null && x.act === 'held' && now - e.loggedAt < HELD_LINE_GAP_MS) continue;
+    if (e.logged !== null && x.act !== 'missed' && now - e.loggedAt < HELD_LINE_GAP_MS) continue;
     e.logged = because;
     e.loggedAt = now;
     out.push('reminder: ' + x.id + ' to ' + x.name + ' ' + x.act + ': ' + because + (x.delivery ? ' delivery=' + x.delivery : '') + '\n');
@@ -463,4 +471,17 @@ function heldFor(name, id) {
   return e ? { because: e.because, since: new Date(e.since).toISOString() } : null;
 }
 
-module.exports = { heldLines, heldFor, HELD_LINE_GAP_MS, addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+/* kosmos#12121: one minute pass of the board's reminder tick (server.js remindTick): nothing due empties the held book and
+   does nothing else; otherwise o.before() (the gates that need the board: allowed, roster), then sweep, then its held
+   lines. Returns { results, lines }; the caller writes the lines. Never throws. */
+function pass(o = {}) {
+  try {
+    const now = Number.isFinite(o.now) ? o.now : Date.now();
+    if (!due(now).length) { heldLines([], undefined, now); return { results: [], lines: [] }; }
+    const extra = typeof o.before === 'function' ? o.before() : {};
+    const swept = sweep({ ...o, ...extra, now });
+    return { results: swept.results, lines: heldLines(swept.results, undefined, now) };
+  } catch { return { results: [], lines: [] }; }
+}
+
+module.exports = { pass, untellableWhy, heldLines, heldFor, HELD_LINE_GAP_MS, addAsk, dropAnswered, askOf, MAX_ASKS, MAX_ASKS_FROM, lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
