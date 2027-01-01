@@ -445,10 +445,14 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    Memory gate (Baron 01-01, from c2c M1; restated in c3a, poolseal-10544.md section 8): d may not turn pool mode on
    until the heap is under 1 GiB at BOTH (i) the walk's end on 500,000 files x 3 names (c2c measured 1601.8 MiB there,
    1085.2 at the gate; this tree passes MAX_POOL_PER_MANIFEST and never reaches a manifest) and (ii) the MANIFEST PHASE
-   PEAK of the largest tree that reaches a complete list under the real plan JSON budget (c3a's M2 names that tree and
-   its figure). c3a's M2 is expected to show (ii) over 1 GiB even at 500,000 x 1 (the manifest JSON alone is about
-   136 MiB or more against a margin of about 42 MiB), so streaming the manifest build (or a cut of the same size) is a
-   named prerequisite of d's switch-on. Candidates for (i): drop rows after the walk reads them, stream the prediction.
+   PEAK at the just-fits tree of each shape (1 name a file and 3 names a file, each the largest that reaches a complete
+   list under the real plan JSON budget; c3a's M2 names both trees and their figures), the higher of the two, in heap
+   used plus external (M2 also reports each apart). c3a's M2 is expected to show (ii) over 1 GiB (the just-fits trees'
+   manifest JSON alone is near the 153.6 MiB budget against a margin of about 42 MiB), so streaming the manifest build
+   (or a cut of the same size) is a named prerequisite of d's switch-on. Restore prerequisite, beside the memory gate:
+   kosmos#12129, "Restore: never pick a pool manifest whose pool list is incomplete (prerequisite of #10544 slice d)";
+   d may not turn pool mode on before it is fixed (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
+   rows after the walk reads them, stream the prediction.
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
 
