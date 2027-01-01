@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: maskbatch-12118
-diff_hash: c6afafc5716394a0354a57d220d35171272c58e3bcf11c4f94cc20a48c3555ff
+diff_hash: 2059f93565c864198819b4969e275c2fdd4207bf098e0a2919c611b99d60ea0a
 validation: passed
 subdir_audit: passed
-timestamp: 2027-01-01T12:52:59Z
+timestamp: 2027-01-01T13:29:06Z
 iterations: 11
 converged: true
 ---
@@ -18,6 +18,8 @@ converged: true
 **Fixed:** 8 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Reviewer models alternated: odd iterations opus, even iterations sonnet. Rounds 1 to 7 reviewed the branch's own commits on top of kosmos#12112's replayed commits (PR #12116, not yet merged then); the branch was rebased onto origin/main after #12116 merged (d1847d226a) and rounds 8 to 11 reviewed origin/main...HEAD. Validation (type-check, lint-fix, test:pre-pr 995 tests 0 failed, build) passed at the final HEAD aaf60d43dc, diff hash c6afafc57163 in the validation log, the same as above. The 15 backup and secretmask test files: 386/386 on the rebased branch.
+
+Rebased again after #12117 (kosmos#12113, same binaryClean function) merged: `git range-diff` shows all 12 commits unchanged, and the branch diff differs from the reviewed one only in two blob index lines and one hunk header offset (10 lines added above module.exports by #12113), so the reviewed text is the shipped text. Read of the merged scanFile: a TEXT_TOO_LONG throw in the late-PDF look goes through its stopped handler (could not be checked), and no throw carries a verdict, so kosmos#10544 pool mode never caches it. On the merged code: 23 backup, PDF, office, snapshot and secretmask test files 604/604; full validation passed at a49ebe3ea4 (test:pre-pr 1005 passed, 1 skipped, 0 failed), hash 2059f93565c8, the same as diff_hash above.
 
 ### Per-Iteration Breakdown
 
