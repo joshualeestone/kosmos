@@ -28,6 +28,7 @@ import java.util.TimeZone
  * the person's own row (operator: true) with the words as sent, so the room's next read shows it and the poller settles
  * the faded bubble by its words (Rooms.flat, the function the Android regex BLOCKER was in).
  * `adb shell am start -n io.kosmos.app/.rooms.RoomsFixtureActivity`, then open "Fixture room".
+ * `--ez tall true` ends the room on a post taller than the screen (kosmos#12087).
  * The fake Mac and the poller are kept for the process (held by RoomsPollers), as the app keeps its poller, so a
  * recreation mid-run (a text-size change) keeps the room, its posts and a post on its way; a rotation or a light/dark
  * switch is handled in place and keeps the activity itself.
@@ -41,7 +42,7 @@ class RoomsFixtureActivity : ComponentActivity() {
         io.kosmos.app.NightBars.follow(this, newConfig)
     }
 
-    private class FakeMac(private val delayMs: Long, private val corrects: Boolean = false) {
+    private class FakeMac(private val delayMs: Long, private val corrects: Boolean = false, private val tall: Boolean = false) {
         private val rows = mutableListOf<Map<String, Any?>>()
         private var ids = 0
         private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -65,6 +66,9 @@ class RoomsFixtureActivity : ComponentActivity() {
                 post("m4", "eli", "Three notes on page three, not two. The third is about the dates.", 3, mapOf("corrects" to "m3"))
                 ids = 4
             }
+            // kosmos#12087, `--ez tall true`: the newest post taller than the screen.
+            if (tall) rows.add(mapOf("kind" to "post", "id" to "f${++ids}", "from" to "eli",
+                "text" to (1..60).joinToString("\n") { "Line $it of the long post." }, "at" to iso.format(Date(start + 10 * 60_000L))))
         } }
 
         private fun json(body: Map<String, Any?>?, status: Int = 200) = BoardReply(status, body, contentType = "application/json")
@@ -99,7 +103,8 @@ class RoomsFixtureActivity : ComponentActivity() {
         // Held by RoomsPollers, as the app's poller is: RoomsHost sends posts in that holder's scope, and a poller it does
         // not hold posts nothing.
         val poller = RoomsPollers.get(SESSION) {
-            val mac = FakeMac(intent.getLongExtra("delay", 800L), intent.getBooleanExtra("corrects", false))
+            val mac = FakeMac(intent.getLongExtra("delay", 800L), intent.getBooleanExtra("corrects", false),
+                intent.getBooleanExtra("tall", false))
             RoomsPoller(send = { mac.answer(it) }, cookie = { "fixture" })
         }
         setContent {

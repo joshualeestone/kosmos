@@ -93,7 +93,7 @@ class ChatFixtureActivity : ComponentActivity() {
         val perm = mapOf("kind" to kind, "target" to if (kind == "delete") "rm -rf build/old-drafts" else "newsletter-dec.docx",
             "says" to if (kind == "delete") "Bash command" else "Edit file", "allow" to 1, "deny" to 3, "request" to "0123456789abcdef".repeat(4),
             "reason" to "To apply your edits to the draft.",
-            "detail" to (1..20).joinToString("\n") { "@@ -$it,1 +$it,1 @@ line $it of the change" })
+            "detail" to (1..intent.getIntExtra("detaillines", 20)).joinToString("\n") { "@@ -$it,1 +$it,1 @@ line $it of the change" })
         val permRow = mapOf("at" to "2026-12-05T15:19:00Z", "text" to "Do you want to make this edit?", "kind" to "question", "permission" to perm)
         val permChoices = Chat.parseChoices(mapOf(
             "asking" to true, "asked" to "Do you want to make this edit?", "messages" to listOf(permRow),
@@ -175,11 +175,17 @@ class ChatFixtureActivity : ComponentActivity() {
                 "from" to "dana", "text" to (1..intent.getIntExtra("lines", 60)).joinToString("\n") { "Line $it of the long answer." })), 0))
             "empty" -> ChatPoller.State(thread = Chat.Thread(emptyList(), 0))
             "loading" -> ChatPoller.State()
+            // kosmos#12087: one unsent message taller than its box, before any conversation was read.
+            "unsentlong" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering, pending = listOf(Chat.Pending("u1",
+                (1..60).joinToString("\n") { "Line $it of the unsent message." }, now - 60_000, Chat.PendingState.Failed("Dana is busy"))))
             "failed" -> ChatPoller.State(failures = Chat.failuresBeforeNotAnswering)
             // kosmos#8046 slice D: the newest message taller than the screen, ending in a line that names itself, for the
             // follow to the newest message over the working line's room.
             "tall" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows.dropLast(1) + mapOf("at" to "2026-12-05T15:19:00Z",
                 "from" to "dana", "text" to (1..60).joinToString("\n") { "Line $it of the long answer." } + "\nThe last line.")), 0))
+            // kosmos#12091: words taller than the screen with file cards under them: several TalkBack stops in one tall row.
+            "tallfiles" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows + (filesRow +
+                ("text" to (1..60).joinToString("\n") { "Line $it of the long answer." }))), 0))
             "replies" -> ChatPoller.State(thread = Chat.Thread(Chat.parseRows(replyRows), 12))
             // kosmos#8046 slice C2 part 2: the same thread with two phone-sent replies: one to "Sent to the printer." (its
             // line drawn over the bubble), one the Mac refused because its original is gone (Send as a new message, the
@@ -234,7 +240,7 @@ class ChatFixtureActivity : ComponentActivity() {
                         now = now, clock = { now }, waiting = show == "asking", approval = show == "asking", agent = agent, session = "dana",
                         onEarlier = { paging?.let { (keptScope ?: pagingScope).launch { it.loadEarlier(settled = true, topVisible = true) } } },
                         onRetryEarlier = { paging?.retryEarlier() },
-                        files = if (show in setOf("files", "reactfiles", "replyfiles", "replyfilesunder", "filesonly")) fileOpener else null,
+                        files = if (show in setOf("files", "reactfiles", "replyfiles", "replyfilesunder", "filesonly", "tallfiles")) fileOpener else null,
                         // Logged, so a device check that taps Send as a new message can see that it went.
                         onSendAsNew = { id -> android.util.Log.i("KosmosFixture", "send as new id=$id") },
                         // Not applied (the fixture's rows are fixed); logged, so a run can count what a pick sent.

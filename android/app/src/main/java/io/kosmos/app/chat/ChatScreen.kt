@@ -442,10 +442,14 @@ fun ChatScreen(
                     }
                     // The same width as in Conversation, so a phone-sent bubble keeps its width when the conversation lands.
                     val maxWidth = (LocalConfiguration.current.screenWidthDp * if (LocalDensity.current.fontScale > 1.3f) 0.85f else 0.78f).dp
-                    // Keyed, so an open long-press menu stays with its bubble when another settles or is deleted; scrolls, so
-                    // several failed sends on a small screen all stay in reach.
-                    Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp).verticalScroll(rememberScrollState())) {
-                        for (pending in state.pending) key(pending.id) {
+                    // Keyed, so an open long-press menu stays with its bubble, while that is in view, when another settles or is
+                    // deleted; scrolls, so several failed sends on a small screen all stay in reach. A list, as the
+                    // conversation is, so TalkBack reaches a message taller than it by the same rule (kosmos#12091,
+                    // noEmptyScrolls).
+                    val unsent = rememberLazyListState()
+                    LazyColumn(state = unsent, modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.5f).dp)
+                        .noEmptyScrolls(unsent)) {
+                        items(state.pending, key = { it.id }) { pending ->
                             SentRow(pending, name, p, time, maxWidth, agentRunning, pending.id in state.retrying,
                                 onRetry = { id -> scope.launch { onRetryPending(id) } }, onDelete = onDelete)
                         }
@@ -1098,7 +1102,7 @@ private fun Conversation(
     val dotsSeen by remember { derivedStateOf { dotsShown &&
         ChatPull.shown(pulled, pullPhase == ChatPull.Phase.Refreshing) >= ChatPull.seenAlpha } }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(pullConnection)) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().graphicsLayer { translationY = -pulled.dp.toPx() },
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize().noEmptyScrolls(list).graphicsLayer { translationY = -pulled.dp.toPx() },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = workingRoom)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
@@ -1265,7 +1269,7 @@ private fun PermissionCard(
                 // own padding.
                 val most = with(LocalDensity.current) { (17.sp * 14).toDp() } + 16.dp
                 Box(Modifier.fillMaxWidth().heightIn(max = most).clip(RoundedCornerShape(8.dp)).background(p.sunk)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    .noEmptyScrolls().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(it, color = p.primary, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace)
                 }
             }
