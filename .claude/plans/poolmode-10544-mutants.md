@@ -137,3 +137,18 @@ the runs `git diff --stat` showed only the intended files. "red seen" is whether
 | C35 | (d) demoted row is the walk's row (run on C11, the names kind) | yes | rc 1, 1 of 1 failed |
 | C35 | (d) the pass kind's row is the walk's row | yes | rc 1, 1 of 1 failed |
 | C8 | charge after sending (after the threw arm) | yes | rc 1, 1 of 1 failed |
+
+## Review round 1 (01-01)
+
+Run the same way, with --test-timeout=60000. The first two C31 rows above were anchored on the old demotedList; the
+Set-form rows below replace them. The C32 bare-await row replaces the red-by-timeout run.
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C26 | pool gate view drops the listing's skips (weekly compare) | yes | rc 1, 1 of 1 failed |
+| C29 D16 partial | D16 stop skips demoting the denied names | yes | rc 1, 1 of 1 failed |
+| C29 D16 partial | D16 stop: a failed demote ends budget, not weekly | yes | rc 1, 1 of 1 failed |
+| C4 listing | listing refusal without pre() (pool end precheck lost) | yes | rc 1, 1 of 1 failed |
+| C31 | storeBatch returning no demoted (Set form) | yes | rc 1, 1 of 1 failed |
+| C31 | demotedBefore not subtracted (Set form) | yes | rc 1, 1 of 1 failed |
+| C32 | the re-gate awaited bare (hook now rejects after 3 s) | yes | rc 1, 1 of 1 failed |

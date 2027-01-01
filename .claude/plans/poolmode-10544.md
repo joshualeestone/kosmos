@@ -1639,10 +1639,12 @@ Calls made while building c2c against this plan. Each names what was done, why, 
   shifting). Weakest premise: a reload between the gate and the first walked piece is the same as one at the gate;
   nothing in c2c reads the set in between.
 - C16: text files and a general piece count, `(l2 - s2) - (l1 - s1) === 10 * (pieces2 - pieces1)`, in place of "one
-  file of N distinct pieces". Why: a binary seed from the helper was listed but never stored (no stat entry, cause
-  not found), so the run ended `nothing`; text files store reliably and the double difference still cancels every
-  per-run and per-file term. Weakest premise: that the binary case is a test-helper artefact and not a walk defect;
-  the other binary arms (C11, C25, C26) store their binary files, which points at the one seed.
+  file of N distinct pieces". Why: the helper's random binary file is skipped, so the run ended `nothing`. The cause
+  (review round 1 N4): binaryClean deletes the non-printable bytes and scans the rest (engine/backupscan.js:494); in
+  random data the printable leftovers form long runs, secretmask's long_token rule fires, and the file is skipped
+  fail-closed. The weekly run skips it the same way, so it is not a c2c defect (the reviewer files its own card).
+  Text files store reliably and the double difference still cancels every per-run and per-file term. C26's
+  binary(2 MiB, 'c') is skipped the same way, not stored, and C26 now asserts that skip on both runs.
 - C30 (b), C31 (i) and (ii): the failing pass and the failing storeBatch answers are stand-ins through
   deps.poolExtendPass and deps.poolStoreBatch (an ok:false answer carrying its bucketPrefix or demoted list), not
   the fake relay's extendRefuseSeq. Why: c2c's reading of a failing answer is what the check is about, and a stand-in
@@ -1674,7 +1676,45 @@ Calls made while building c2c against this plan. Each names what was done, why, 
 - C35 (d) "demoted row is the walk's row": the plan's row-identity assertion covered the pass kind only, so the names
   kind's mutant stayed green; C11 now also asserts the walk demotion's row is the gate's own copy. Red after, and the
   pass kind's own mutant is red too.
-- C32 "the re-gate awaited bare" is recorded as red by timeout: the run never answers. node's --test-timeout cancels
-  the test but the fake bucket's server keeps the process alive, so it was killed by hand. Weakest premise: a hang is
-  read as red only because the unmutated C32 finishes in about a second.
+- C32 "the re-gate awaited bare" was first red by timeout (a hook that never answers). Review round 1 N9: the hook
+  now rejects 3 seconds after the call, long after the 50 ms race, so the bare-await mutant ends `threw` and fails
+  cleanly (re-run: rc 1, 1 of 1 failed, no timeout).
 - The mutant table is .claude/plans/poolmode-10544-mutants.md.
+
+### Review round 1 (01-01)
+
+- W1 C26: the weekly run now succeeds (stand-in uploads that answer ok), and the test asserts its skippedList names
+  opt2, its skip paths equal the pool gate view's, and its file count equals the gate view's. Mutant: the gate view
+  handed an empty skipped list, red.
+- W3 D16 with a partial 403: 600 names, one 403 among 499 extensions answered 200, remaining weekly + 99: end budget,
+  the denied name in demoted, its entry's proof gone; and the same with a demote that throws: end weekly. Mutants:
+  the demote loop removed (red), the demote failure ignored (red).
+- N8: C4's listing arm in P1: overlapping required roots give end precheck, fallThrough false, reason null, the
+  weekly run's own sentence, no statOf and no gate. Mutant: `pre()` dropped at backupsnapshot.js:996, red.
+- N7: storeBatch's demoted list is a Set (insertion order kept), returned as `[...set]`. Both C31 mutants re-anchored
+  on the Set form, red.
+- N5, N6: the reachable excuse names backuppoolwalk.js:320; the P2 leftovers are gone.
+- W2 M1, measured 01-01 on this Mac (node --expose-gc, process.memoryUsage after two gc calls; script kept out of the
+  repo, in the session scratch folder, its trees deleted after). Files are about 60 bytes, one name each. The pool
+  figure is the all-free walk over a table primed in memory with every name PROVED past the floor:
+
+  | files | pool heap at the gate | pool heap at the end (heap + external) | weekly heap at the manifest (heap + external) |
+  |---|---|---|---|
+  | 2,000 | 11.7 MiB | 13.1 (15.7) MiB | |
+  | 20,000 | 41.0 MiB | 50.1 (52.6) MiB | 32.7 (41.0) MiB |
+  | 100,000 | 145.4 MiB | 195.2 (197.6) MiB | 134.7 (165.8) MiB |
+  | 500,000 | 739.0 MiB | 967.8 (970.3) MiB | about 645 MiB, scaled linearly from the two rows above |
+
+  - 500,000 pool: 967.8 MiB of heap, UNDER the 1 GiB stop line by about 56 MiB (5 percent). Peak RSS 3.2 GB. The
+    pool's extra over the weekly run at 500,000 is about 320 MiB (table, prediction rows, frozen views, stored map).
+    At three names per file it was not measured; the table and stored map grow with names, so three names per file
+    would very likely cross the line. This is the stop-for-review the plan names, stated as close, not crossed.
+  - Wall time of the all-free walk at 500,000: 93.8 s (the prime run before it: 87.7 s).
+  - shortNamesOf at 500,000 names: 96 to 117 ms in all, longest stretch between yields 7.8 to 10.5 ms.
+  - Copy cost: on the all-free tree one batch held all 500,000 items (peakItemsPerBatch), since free items carry no
+    sealed bytes toward batchBytes. The copy bytes and the walk with the copy removed by hand were NOT measured.
+  - Owed before slice d: the three-names-per-file figure, the copy bytes and the copy-removed wall time, and the
+    weekly 500,000 figure measured rather than scaled (it takes about 4 minutes, past this harness's foreground limit).
+  - Found while measuring, NOT a c2c defect (the line is from 2026-10-09): listRoots' `out.files.push(...mine)`
+    (backupsnapshot.js:694) throws RangeError (maximum call stack) for ONE root of 500,000 files, so the weekly run
+    and the pool run both answer `threw` there. The measurement used five roots of 100,000. Needs its own card.
