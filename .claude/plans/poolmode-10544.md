@@ -304,7 +304,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   backuppoolextend.js, review 6 W1: backuppoolwalk.js already requires backuppoolextend at the top, :58, so a
   back-require would hand one side an empty exports object; backuppoolwalk imports lowLeft from it, section 6), with a new end `budget` and its because, carrying `done` as every stop does (asked, demoted, remaining,
   bucketPrefix). The check sits at the END of the loop body, after the per-batch access checks
-  (backuppoolextend.js:191-194), so an all-403 batch still ends `access`, not `budget` (review 6 N14). c2c passes the
+  (backuppoolextend.js:191-194), so an all-403 batch still ends `access`, not `budget` (review 6 N14). Before it
+  returns `budget` it runs the END-OF-PASS 403 test (:200, the coordinator's call on review 18 N7): every request so
+  far answered 403 ends `access`; otherwise the denied names are demoted as :201 does (a failed journal write ends
+  `weekly`), then `budget`. So a D16 stop never pre-empts the pass's own 403 rules (:196-201). c2c passes the
   gate's `run.weeklyCost`, and storeBatch passes `run.weeklyCost` to its in-walk extendPass too (the coordinator's
   call on review 7 W2, not a departure: the same D16 rule; an in-walk extend can exceed 500 names, for example after
   a scan-rules-hash change unpredicts every file, and storeBatch reads remaining only after the whole extendPass
@@ -332,6 +335,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     figure with chargeAtRemaining `{ 0, 0 }`. This DEPARTS from the c2b carried item "regate given null remaining
     when the pass sent nothing" (poolwire-10544.md:171; D18): a null left the room test with no figure (review 15 W1);
   - `charge`: a copy of run.charge.
+  EVERY re-gate view, pass and walk (review 18 W2): `remaining` and `chargeAtRemaining` are frozen copies made for
+  that call (c2c's kept pair is read by roomLeft right after, so a hook must not be able to change it), `charge` is
+  a frozen copy, and each `demoted[].row` is the SAME frozen row copy the gate got (section 4), never the walk's
+  unfrozen row.
 - The answer has the gate's shape WITHOUT `remaining` (review 16 N5): a re-gate makes no relay call (section 4), so
   it has no fresh figure; `remaining` is not required and is ignored if present, and the run's last remaining stays
   the one the relay answered. `go: true` replaces run.worstCase and run.weeklyCost with fresh copies of the validated
@@ -409,6 +416,11 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   first compared only after a grant's links are used, backuppoolwalk.js:287, :335, so one group of 16 could be
   granted and PUT into the fallback's room). So no item of a demoted file is sent under a worst case that did not count
   it. This DEPARTS from the parent (review 1 W8; D13).
+- After EVERY storeBatch answer that carries a full figure (the coordinator's call on review 18 N8), before the next
+  storeBatch call, demotion or not: `roomLeft(that figure, its chargeAtRemaining, run.charge, run.worstCase,
+  run.weeklyCost)`; short of room ends `budget` before the next batch is sent. Without it the newest figure between
+  calls met only storeBatch's lowLeft (remaining against weeklyCost alone), so a run could spend its remaining worst
+  case into the fallback's room with no re-gate to catch it.
 - storeBatch is called as `storeBatch({ macRequest, fetch, now, sleep }, table, items, { owner, epoch, period,
   floorMs, bucket, demotedBefore }, run)` with the ONE run object (charged in place across batches). `bucket` is
   `state.pool.bucketPrefix ? { prefix: state.pool.bucketPrefix } : null` READ AT EACH CALL (review 9 W4), so a
@@ -565,7 +577,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
     discounted and undiscounted figure often enough to matter before d lands; with no production caller until d
     (section 11) it cannot cost a real run in this slice.
 - D3: hooks in `deps`, data in `input.pool`, as the snapshot already splits them. Weakest premise: slice d may need
-  more in the gate's view; adding a field costs nothing.
+  more in the gate's view; adding a field costs nothing. One it may need is the index's size (this period's earlier
+  chunks, which the weekly bound counts): the view has no index.size (review 18 N10), and d passes input.index to
+  the snapshot itself, so it holds that figure already; if it does not, the field is added then.
 - D4 (a DEPARTURE from the c2b plan's "a file whose walk-time tag differs from it is a demotion", poolwire-10544.md
   :168-169): a file is demoted when its walked pool names stop matching its predicted names, whatever the tag. Equal
   names are equal pieces (HMAC under one key), so equal sealed sizes and equal table entries: the predicted cost holds
@@ -623,7 +637,9 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
   spend). That does not make it impossible for a raise to take the fallback's room (review 15 W1: the round-14 line
   said it could never, which was false while the null-figure case skipped the test; the gate's seeded remaining now
   closes that case): what stays is spend the relay's last answer could not see, other devices' spend since it and the
-  one-grant overshoot above, so a raise can use only room the relay last said was there. If review prefers the parent, the one-line change is: a walk re-gate may only
+  one-grant overshoot above, so a raise can use only room the relay last said was there. Since round 18 the same
+  roomLeft also runs after every storeBatch answer with a full figure, re-gate or not (section 7, review 18 N8), so
+  the newest figure is judged against all the run may still spend before the next batch. If review prefers the parent, the one-line change is: a walk re-gate may only
   lower worstCase or stop, never raise it.
 - D14 (the coordinator's call on review 2 B1; a DEPARTURE from the c2b plan's carried item "input.index, lastSealed
   and handover refused in pool mode", poolwire-10544.md:171, review 3 N11: the index half is reversed, lastSealed and
@@ -762,6 +778,10 @@ storing pool chunks through storeBatch. It writes no manifest (c3), so every poo
 | the gate's go carries remaining; it seeds the last remaining with chargeAtRemaining 0 (review 15 W1) | 4, 6, 7 | C6, C14 (l), C29 |
 | the gate's go held to roomLeft with zero charge, parent 2e (review 16 W1) | 4 | C29 |
 | the stripped file copies in the gate view (review 17 N4) | 4 | C36 (c) |
+| re-gate views get frozen copies of remaining, chargeAtRemaining and the gate's rows (review 18 W2) | 6, 7 | C35 (d) |
+| roomLeft after every storeBatch answer with a full figure (review 18 N8) | 7 | C29 |
+| a D16 stop runs the end-of-pass 403 test first (review 18 N7) | 5 | C29 |
+| pool.past and pool.demotedNames stripped (review 18 N3) | 2 | C17, C18 |
 | null fields fail closed in roomLeft and batchFits; a partial remaining never replaces a full one (review 16 W3) | 5, 6, 7 | C37 |
 | fresh copies of worstCase and weeklyCost; frozen row copies; a re-gate's remaining ignored (review 16 N5, N7, N9) | 4, 5, 6 | C12, C35 (d) |
 | the next extend batch must fit: remaining less the batch covers weeklyCost (review 15 W2) | 5 | C29, C37 |
@@ -789,7 +809,11 @@ header it was sent (today it keeps the bytes and a boolean `retained`, backuppoo
 C20's `pool.stored` arm compares against (review 13 N5). The moved fake's default remaining (grant and extend)
 becomes `{ objects: 990, bytes: <an integer> }` for the new files (review 16 W3: today it defaults to `bytes: null`,
 backuppoolwalk-10544.test.js:121, which the fail-closed roomLeft would read as no room); c2a's tests keep null
-bytes through an option (`nullBytes: true`), as their runs use null bytes (:142, :302). In the move, the fake's grant and extension locks
+bytes through an option (`nullBytes: true`), as their runs use null bytes (:142, :302); under that option grants
+also keep NO default remaining (today a grant carries one only when `remaining` or `remainingSeq` is given, :95;
+review 18 N5), so c2a's arms keep exercising the same lowLeft arm. The fake also gains `extendRefuseSeq` (review 18
+N6): a per-CALL list of /extend answers, consumed one per request (an entry `null` answers normally), since `refuse`
+applies to every request of a route (:80); C31 (i) uses it for its second batch's 503. In the move, the fake's grant and extension locks
 follow the relay's rule (review 1 W11, review 2 N13, review 3 W8): `retain_until_at(now)` (kosmos-relay
 origin/main coordinator/src/backup.rs:482-489), which is `retain_until_for(period end) = period end + 30 days + 15 minutes`
 (backuppoolwalk.js:66-67, headLockOf), moved to the NEXT period's end when the grant is made within the period's last
@@ -921,7 +945,9 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   grants for batch 2; CONTROL: the extend charging one object fewer (its batch one name smaller) proceeds, the
   storeBatch spy called. Mutant: A copied after storeBatch returns: red (batch 2 granted). (l) review 15 W1: every
   name of the tree is new (no short names, so the pass sends nothing and no answer carries a remaining); the gate
-  answers remaining G; a walk re-gate (after a demotion) raises worstCase so that G - charge is below weeklyCost plus
+  answers remaining G; the demoted file is in batch 1 (review 18 N4: grants now carry the fake's default remaining,
+  so after batch 1 a grant's figure would replace G; before batch 1 no grant has answered, so G is the only figure);
+  a walk re-gate (after a demotion) raises worstCase so that G - charge is below weeklyCost plus
   the raise's extra: the run ends `budget` with zero grants. CONTROL: a raise that fits G proceeds, the storeBatch
   spy called. Mutant: the seed left null and the roomLeft test skipped on null (the round-14 form): red.
 - C15 W5, in a child process with --expose-gc: a 32 MiB file of seeded BINARY bytes with NULs in its first 8 KiB (so
@@ -948,7 +974,8 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   backstop (:1180), so (b) tests whichever of the two fires (both answer tooManyPieces in a plan run; review 5 N6);
   the backstop alone fires only on a plan's skips, which (b) does not need. Mutant: keyCharge in pool mode: red on (a) (the double difference is 0).
 - C17 W9, each forced, each `ok === false` with the fixed because (and the callee's in `pool.because`), `added.size
-  === 0`, `fallThrough === true`, and no top-level `overAllowance` or `otherEpoch` (review 10 N7, N13). Premise
+  === 0`, `fallThrough === true`, no top-level `overAllowance` or `otherEpoch` (review 10 N7, N13), and no `past`
+  or `demotedNames` key under `pool` (review 18 N3; mutant: the default merged over state.pool unstripped: red). Premise
   (review 6 N11): deadlineMs is finite and far, and the advancing deps.now of the tEnd arm jumps only after the last
   storeBatch (the same clock drives predictFiles' deadline, the post-gate deadline and storeBatch's link deadlines,
   backuppoolwalk.js:298, :307), asserted by a premise line that storeBatch's last call saw the un-jumped clock: every
@@ -963,7 +990,8 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   `tooLarge` or `personActs` key, asserted; review 6 W3, D17); a context whose period is two weeks old (the :835
   check, after `past`): `pool.newPeriod` true and NO top-level newPeriod (review 13 W1; mutant: the wrapper moving
   only `because`: red); a PLAN run ending at the backstop (:1180), not :1172: its last file a read-time skip
-  (:1104, :1108, :1121) whose charge pushes the estimate over budget after the last between-files check, so
+  (:1108 or :1121, or a skipSure at :1117 or :1124; review 18 N9: :1104 is the walk-time over-maxFile skip, not a
+  read-time one) whose charge pushes the estimate over budget after the last between-files check, so
   tooManyPieces (:807, :918-923) attaches measuredOn: `pool.measuredStop` set, NO top-level measuredStop (review 14
   W1; mutant: the wrapper's four-key list in place of the allowlist: red); only empty files (`nothing`); a
   throwing deps.scanFile on the second file (`threw`: the walk calls it outside any try, :1133, where a throwing
@@ -977,7 +1005,8 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   `usable(tEnd)` arm (deps.now answering NaN after the last storeBatch) carry the fixed sentence, the catch's text in
   `pool.because` (review 11 W1). Mutant: the fixed sentence set only on c2c's own endings, not in the wrapper: red.
 - C18 W10 and the charge: after a storeBatch answer fixed bucket Y, the `budget`, `noManifest` and `threw` answers
-  each carry `pool.bucketPrefix === Y`, and `bucket === null` with no index given, `bucket === input.bucket` (weekly
+  each carry `pool.bucketPrefix === Y` and no `pool.past` or `pool.demotedNames` key (review 18 N3; mutant: the
+  default merged over state.pool unstripped: red), and `bucket === null` with no index given, `bucket === input.bucket` (weekly
   W) with an index given; the `threw` answer's `pool.charge` equals the charge the fake relay counted before the throw
   (deps.scanFile throwing on a later file), and its `pool.bucketPrefix` is Y (review 2 N10: the default is merged over
   state.pool). Mutants: state.bucket set from the pool answer: red; run.charge a separate object from
@@ -1066,13 +1095,27 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   worstCase equal to the short count (so the charge equals it and the worst case adds nothing) and a remaining equal
   to weeklyCost reaches noManifest. Null arm (review 15 W1, rebuilt on review 17 W1: the round-15 form, gate
   remaining `weeklyCost + short - 1`, ended at the gate's own roomLeft since worstCase >= short, so it sent no
-  /extend and "null skipped" stayed green): worstCase equal to the short count, gate remaining exactly
-  `weeklyCost + worstCase` (the gate's check passes at equality), and the /extend answer carrying NO remaining; a
-  premise line asserts exactly one /extend was sent. The pass re-gate answers go with worstCase + 1 (then, separately,
-  weeklyCost + 1): with the gate's seed R = G, A = 0 and charge = short, roomLeft needs `G - short >= weeklyCost' +
-  (worstCase' - short)`, one short, so the run ends `budget` with zero grants. CONTROL: a re-gate echoing the gate's
-  figures reaches the storeBatch spy (called, its grant asked). Mutant: the null skipped (no roomLeft when the pass
-  carried no figure): red.
+  /extend and "null skipped" stayed green; rebuilt again on review 18 W1, the coordinator's call: the round-17 form
+  set worstCase.objects to the short count, so storeBatch's charge of any new group, backuppoolwalk.js:261, ended
+  `budget` before its grant, :277, and neither the control nor the weeklyCost sub-arm could tell the mutant apart).
+  The tree is ALL-FREE: S short names (PROVED with a lock above now and below ctxManifestLock, S <= 500) and every
+  other name PROVED past the floor, so after the pass nothing in the walk is charged. The fake's /extend answers
+  with NO remaining (`extendRemaining: 'none'`). THE TRACE, every refusal and charge the setup passes, written into
+  the arm as premise lines (this class recurred in rounds 17 and 18):
+  (1) gate go with worstCase `{ S, 0 }`, weeklyCost W and remaining G = `{ W.objects + S, W.bytes }`: the gate's
+  roomLeft (section 4) holds at equality on both fields; (2) deadlineMs far, so the post-gate deadline check passes;
+  (3) the pre-charge, S objects and 0 bytes against worstCase `{ S, 0 }`, fits at equality; (4) S <= 500, so one
+  /extend batch and no D16 check (it runs only between batches); every extension PUT answers 200 and the fake locks
+  by the relay's rule, past the floor; the refund is 0; a premise line asserts exactly one /extend was sent and
+  run.charge is `{ S, 0 }`; (5) the pass re-gate's view carries G with chargeAtRemaining `{ 0, 0 }` (the pass had no
+  figure); (6) the walk: every name is PROVED past the floor, so storeBatch charges nothing and sends no grant,
+  extend or PUT (backuppoolwalk.js:354-360), answers remaining null (so the between-calls roomLeft below has no new
+  figure), and no file's names differ from its row, so no walk re-gate runs.
+  ARMS, each after (1)-(5): the pass re-gate answers go with worstCase.objects + 1, then separately weeklyCost.objects
+  + 1, then worstCase.bytes + 1, then weeklyCost.bytes + 1: roomLeft needs `G - charge >= W' + (worstCase' -
+  charge)` and each is one short, so each ends `budget` with ZERO storeBatch calls (the spy asserts it). CONTROL: a
+  re-gate echoing the gate's figures: the storeBatch spy IS called and the run reaches noManifest. Mutant: the null
+  skipped (no roomLeft when the pass carried no figure): red on every arm (storeBatch called).
   Mutants: no check after the regate (a grant is asked): red; the check against the gate's weeklyCost instead of the
   regate's (a regate raising weeklyCost above the remaining): red. D16 arm (review 5 W2, review 15 W2): 600 short
   names, the first /extend batch (500) answering a remaining of `weeklyCost.objects + 99` (the next batch is 100): the
@@ -1084,7 +1127,16 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   batch subtracted from bytes too: red (the bytes CONTROL stops). In-walk arm (review 7 W2, review 15 W2), unit on
   storeBatch: a batch of 600 names PUT short (grantLockMs), the first in-walk /extend batch answering a remaining of
   `run.weeklyCost.objects + 99`: storeBatch ends `budget` after ONE in-walk /extend request; CONTROL: `+ 100` sends
-  two. Mutant: storeBatch not passing weeklyCost to its extendPass: red (two requests).
+  two. Mutant: storeBatch not passing weeklyCost to its extendPass: red (two requests). D16 and the 403 rules
+  (review 18 N7): 501 short names; the first batch's answer holds 499 unknown and ONE extension, which answers 403,
+  and a remaining of `weeklyCost.objects` (below the one-name next batch): the pass ends `access` (every request so
+  far 403, :200), not `budget`. Premise lines: deniedHere is 1, so :191-194 do not fire. Mutant: the D16 stop before
+  the :200 test: red (`budget`). Between storeBatch calls (review 18 N8): batch 1's grant answers a remaining R with
+  `R >= weeklyCost` on both fields (so storeBatch's lowLeft does not stop) but `R - (charge - A)` one object short
+  of `weeklyCost + (worstCase - charge)` after batch 1, with no demotion before batch 2: the run ends `budget` with
+  ZERO batch-2 calls to the storeBatch spy; CONTROL: R one object higher, batch 2 sent. Trace premise lines: the gate
+  go passes its roomLeft; the pass sends nothing (no short names); batch 1's group charge fits worstCase (:261).
+  Mutant: no roomLeft between calls: red.
 - C30 bucketPrefix from failing answers (review 3 W2): (a) the FIRST storeBatch answer itself fails (`weekly`, a 503)
   after the grant named bucket Y: the answer carries `pool.bucketPrefix === Y`; (b) the pass fixes X and then ends
   `weekly`: the answer carries X. Mutant: copying only from ok answers: red on both.
@@ -1099,7 +1151,7 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   demotedBefore, end `access`, not noManifest): `pool.demoted === 2` on the noManifest answer; a run with no demotion answers 0; a `threw`
   answer after the pass's demotion carries 1. Unit on storeBatch: `demoted` lists exactly N2, and a name in
   `ctx.demotedBefore` is not listed. Failing paths (review 5 W1): (i) the pass demotes N1 in its first batch and its
-  second batch's /extend answers 503: `pool.demoted === 1` on the `weekly` answer; (ii) storeBatch's in-walk extend
+  second batch's /extend answers 503 (`extendRefuseSeq: [null, { ok: false, status: 503 }]`, review 18 N6): `pool.demoted === 1` on the `weekly` answer; (ii) storeBatch's in-walk extend
   demotes N2 and its answer then fails (a later name's NoSuchKey with an access fault in the same batch, or a 503 on
   a second in-walk extend): storeBatch's `demoted` lists N2 and `pool.demoted` counts it. Mutants: storeBatch
   returning no `demoted` (count 1): red; demotions taken only from ok answers: red on (i) and (ii). The
@@ -1147,7 +1199,10 @@ Each check names a mutant that must go red; the mutants are run by hand before e
   unclamped, so setTimeout fires at 1 ms and ends `deadline`: red); and a deadlineMs 16 minutes ahead ends `input`
   after one deps.now call and before any statOf (mutant: no far-deadline refusal: red); (d) rowOf without slice(): a
   predictFiles row's names are the same array statOf returned (strict equal), that array is NOT frozen after the
-  gate (review 16 N9; mutant: an in-place freeze: red), and the rows are frozen to the hooks
+  gate (review 16 N9; mutant: an in-place freeze: red); a re-gate (in a 'use strict' test file) writing
+  `view.remaining.objects` throws, uncaught it ends `regate`, and caught (the hook then answers go) the NEXT
+  re-gate's view carries the original figure and roomLeft judges it (review 18 W2; mutant: the kept object passed:
+  red); a `demoted[].row` is `===` the gate's row copy (mutant: the walk's row: red); and the rows are frozen to the hooks
   (mutant: slice() kept: red on the identity; a hook pushing to files: it throws, the run ends `gate`, the walk
   never misaligns); (e) review 9 N6: the real storeBatch whose REGRANT (:319, after an expired link) answers another
   period ends `newPeriod` carrying that `grantedPeriod` (mutant: grantedPeriod only on the first grant's stop,
@@ -1513,3 +1568,18 @@ open now.
     :277, confirmed): weeklyCost = R - (charge - A) - X and worstCase = charge + X, X the next group's cost; equality
     still exercised on both tests.
   - N3: section 6 says a full figure, as section 7. N4: C36 (c) asserts the six sorted keys and `!==` per view file.
+- Plan round 18 (opus, blind, at 7e15637ffb): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 8 NIT, every claim checked
+  against the code first; all true (the grant's remaining is given only by an option, backuppoolwalk-10544.test.js:95,
+  not :100-101, which is the pool-head route). All folded:
+  - W1 (C29's null arm: worstCase equal to the short count makes storeBatch's charge, backuppoolwalk.js:261, end
+    `budget` before the grant, :277, confirmed): the coordinator's call, an all-free tree, four one-short sub-arms
+    each asserting ZERO storeBatch calls, a control reaching noManifest with the spy called, and the full trace of
+    every refusal and charge written into the arm as premise lines.
+  - W2 (re-gate views could hand the hook c2c's own objects): frozen per-call copies of remaining,
+    chargeAtRemaining and charge, demoted[].row the gate's frozen copy; C35 (d) arms.
+  - N3: C17 and C18 assert past and demotedNames stripped. N4: C14 (l)'s demoted file is in batch 1. N5: under
+    `nullBytes` grants keep no default remaining (:95). N6: `extendRefuseSeq`, since `refuse` is per route (:80,
+    confirmed); C31 (i) uses it. N7: a D16 stop runs the :200 end-of-pass test first (backuppoolextend.js:196-201,
+    confirmed); a C29 arm. N8: the coordinator's call, roomLeft after every storeBatch answer with a full figure,
+    named in D13; a C29 arm with its trace. N9: C17 cites :1108, :1121 and the skipSure sites :1117, :1124 (:1104 is
+    the over-maxFile walk-time skip, confirmed). N10: D3's premise names index.size.
