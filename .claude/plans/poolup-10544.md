@@ -455,6 +455,8 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    rows after the walk reads them, stream the prediction.
    Manifest reserve: the pool run's worst case reserves 8 manifest bounds, not section 2e's 4; d edits 2e with the
    gate (poolseal-10544.md, "Where the parent and the code disagree").
+   Replay reserve: the pool run's worst case reserves for replayed extend and grant objects (a replayed request can
+   cost the relay twice; poolseal-10544.md, "Where the parent and the code disagree", review round 14 W1).
 e. Drill on a staging relay with the pool on (needs-event): ETag equals content-md5 under SSE-S3; retention to the same
    date under COMPLIANCE; what retention and HEAD answer for a missing key.
 
