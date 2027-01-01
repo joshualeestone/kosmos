@@ -57,8 +57,12 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      sealed manifest, skippedList and contentHash), so a weekly run without poolNamingKey is byte for byte as today.
    - every other skip, EVERY refusal from scanFile and the PDF and office scanners included, and grew, unreadable,
      replaced, over maxFile: no entry. Such a file stays unpredicted (its upper bound), never a wrong zero.
+   - the racy rule and the tag plus build-count compare apply to a SKIPPED entry exactly as to a stored one, made
+     at the moment the file is marked SKIPPED ("push time" for a skip is that moment): a SKIPPED entry predicts zero
+     cost, so a racy skip or a skip reached under a mixed set would under-count (plan review 20 W1).
    - the tag, the build count and readStartMs are all read ONCE, when the file's read begins (so the SKIPPED
-     verdicts decided before any scan, at backupsnapshot.js:1046, :1054-1055 and :1062, take the same values; plan
+     verdicts decided before any scan, at backupsnapshot.js:1048, :1054-1055 and :1062 (:1046 is the 'it grew' skip, which writes no
+     entry; plan review 20 N1), take the same values; plan
      review 19 N3), and scanRulesHash() is called once per run before the walk, the null rule unchanged (plan review 19
      N4). The scan key is built from that tag, never one read later (plan review 18 W1); no
      entry unless the known-secrets signature read before the scan and again at push time (after the piece loop and
@@ -273,6 +277,10 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts): produced by
   deps.scanFile returning `{ action: 'skip', why: 'compressed content (cannot be scanned)' }` with no verdict, since no
   real refusal shares that why (plan review 15 W1).
+- SKIPPED under the same rules (plan review 20 W1): a racy SKIPPED file (a lineBlocks file over maxText rewritten
+  within 2 s) writes no entry; an A, B, A reload (set A loaded first) that ends in the over-twice-its-size skip
+  (backupsnapshot.js:1069; the round 20 review cited :1068, a comment) or a line-length skip writes none; each against a no-reload, non-racy control that writes
+  SKIPPED.
 - Racy stat: readStartMs is read when the file's read begins: an ADVANCING statClock (at the file's stamp on its
   first call, far ahead on every later call) writes no entry, so a builder that reads it at push time goes red (plan
   review 18 W2). A fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
@@ -396,3 +404,5 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   keeps backuppooltable, backupstate and store out of backupsnapshot's load (W1); NITs: (input || {}), the thrown
   answer forced by deps.uploadChunks, the tag, build count and readStartMs read once at read start, scanRulesHash once
   per run, the clock-skew residual in D6.
+- Plan round 20 (sonnet, 4416774a4b): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 1 NIT, all folded: the racy rule and the
+  tag/build compare cover SKIPPED entries, tested with controls (W1); NIT: the no-whole-line skip is :1048.
