@@ -144,9 +144,13 @@ test('racy: an advancing clock, a future stamp, an old mtime with a new ctime, a
   const st = () => fs.lstatSync(file, { bigint: true });
   try {
     const stampMs = Number(st().mtimeNs / 1000000n);
-    let calls = 0;
-    const advancing = await take(keys(), { root: w.root }, store(), { statClock: () => (++calls === 1 ? stampMs : Date.now() + 10_000) });
-    assert.ok(calls >= 1);
+    // By PHASE, not by call count (code review c2b 1 W1): the clock reads the file's stamp until the file has been
+    // scanned, and far ahead after, so a builder that read it at push time would see a settled file and write one.
+    let scanned = false;
+    const advancing = await take(keys(), { root: w.root }, store(), {
+      statClock: () => (scanned ? Date.now() + 10_000 : stampMs),
+      scanFile: (p, buf) => { scanned = true; return bs.scanFile(p, buf); } });
+    assert.equal(scanned, true);
     assert.deepEqual(advancing.statEntries, [], 'read when the file\'s read begins, not at push time');
     const future = await take(keys(), { root: w.root }, store(), { statClock: () => stampMs - 60_000 });
     assert.deepEqual(future.statEntries, [], 'a stamp ahead of the clock');
