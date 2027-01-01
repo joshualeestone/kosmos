@@ -483,9 +483,10 @@ const MAX_RUN = 4 * 1024 * 1024;
    whitespace, so a find that spans 64 KiB of non-whitespace or less, and half a part or less in length, is whole in
    some part. Counted without whitespace because the split-key walks measure their reach that way (review 2: a value
    split around a long blank stretch). The rules with a fixed reach fit well inside it (private_key, the longest,
-   about 12,100 characters); the split-key walks reset their reach at each piece, so theirs has no bound, and a value
-   spread in pieces over more than 64 KiB, or over more than half a part in length, is not found across a boundary:
-   a trade-off for contrived input, stated in .claude/plans/maskbatch-12118.md, not a bound. */
+   about 12,100 characters). Two reaches have no such bound: a held value's own match is as long as the value (an
+   encoded held file can pass 64 KiB), and the split-key walks reset their reach at each piece. A find that spans more
+   than 64 KiB of non-whitespace, or more than half a part in length, is not found across a boundary: a trade-off for
+   contrived input, stated in .claude/plans/maskbatch-12118.md, not a bound. */
 const BATCH_OVERLAP = 64 * 1024;
 /* A view longer than this throws TEXT_TOO_LONG, which every caller reports as not checked (as RUN_TOO_LONG). The backup
    snapshot scans a file in one synchronous call on the board's thread. Measured on ordinary text with a value held,
