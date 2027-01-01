@@ -7,7 +7,7 @@
  *
  * record(filename)       called once at the top of a listed module with its __filename; reads the file then, inside a
  *                        try. A read that fails records null. Never throws.
- * scanRulesHash()        sha256 over the recorded (name, hash) of every module in SCAN_RULES_MODULES, requiring any not
+ * scanRulesHash()        sha256 over the Node version and the recorded (name, hash) of every module in SCAN_RULES_MODULES, requiring any not
  *                        loaded yet first (so its hash exists); null if any is null or cannot be loaded. Never throws.
  * SCAN_RULES_MODULES     the explicit list (plan review 3 B1, B2: an explicit list, not a require closure).
  */
@@ -32,6 +32,8 @@ function record(filename) {
 function scanRulesHash() {
   try {
     const h = crypto.createHash('sha256');
+    // The scanners rely on V8 regex and zlib behaviour, so the Node version is part of the rules (plan review c2b 15 N3).
+    h.update(`node\u0000${process.versions.node}\u0000`);
     for (const name of SCAN_RULES_MODULES) {
       if (!recorded.has(pathOf(name))) require(`./${name}`);
       const v = recorded.get(pathOf(name));

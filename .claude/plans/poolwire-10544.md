@@ -69,8 +69,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      (backupsnapshot.js:1078): one HMAC and one string per piece feed both (plan review 11 N3). That chunkName call stays OUTSIDE the new
      try, where it is today, so a throw there still fails the run and poolNames is never partial; only the entry's own
      work (its names array and sealed sizes) is inside the try (plan review 12 N3).
-   - the entry's own per-piece work (its names array and the sealed size of each piece; plan review 14 N1), inside the piece loop, backupsnapshot.js:1072-1091 at 9fe6d7d59a)
-     runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
+   - the entry's own per-piece work (its names array and the sealed size of each piece, inside the piece loop at
+     backupsnapshot.js:1072-1091 at 9fe6d7d59a; plan review 14 N1, 15 N1) runs in its own try: a throw sets the run's dropped flag and the walk goes on, so it never reaches takeSnapshot's
      catch (plan review 3 W2). Memory: one entry per stored or skipped file, up to MAX_FILES (500,000); one scan key
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
      strings reused; measured at MAX_FILES during the build and recorded here (plan review 5 W5).
@@ -86,7 +86,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
    carries no statEntries: there is no key to name with; plan review 11 N4): the stored-manifest answer, the unchanged answer, every fail, and a thrown run (poolNames
    today rides only the stored answer, backupsnapshot.js:1189 at 9fe6d7d59a). ANY throw while building entries drops them all and
    never the backup (a catch around each file's entry building; the answer then OMITS statEntries and carries
-   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`). A fail before the walk (roots, overPlan, priorStop) also carries [], so c3 cannot
+   `statEntriesDropped: true`, so c3 tells a dropped run from one with no files, which carries `statEntries: []`). takeSnapshot sets state.statEntries = [] BEFORE rootsOf, testing isKey32(input.poolNamingKey) itself (the roots
+   fail at backupsnapshot.js:793 returns before the key check at :795; plan review 15 N2), so a fail before the walk
+   (roots, overPlan, priorStop) also carries [], so c3 cannot
    tell "never walked" from "walked nothing"; that is harmless because c3 writes stat entries only after a completed
    manifest (plan review 13 N4).
    backuprun's stripState removes statEntries (and statEntriesDropped) from runBackup's result as it removes poolNames
@@ -158,7 +160,11 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   (section 1) says: a DEPARTURE from the parent, made because each module's own load-time hash describes the code that
   runs, which a build-time hash cannot (an in-place update). The app runs these
   files as they are on disk, so their bytes are the build. Weakest premise: a packaged build that bundles or minifies
-  the engine would hash the bundle; today it does not (the engine ships as files).
+  the engine would hash the bundle; today it does not (the engine ships as files). The rules hash also carries
+  process.versions.node (built; plan review 15 N3a), since the scanners rely on V8 regex and zlib behaviour a Node
+  upgrade can change. Residual, stated: record() reads a file after Node compiled it, and the first record wins, so an
+  update landing between the compile and the read, or a module reloaded after a failed first load and an update,
+  records bytes that are not the running code (plan review 15 N3b); c2c's demotions bound the cost.
 - D3: the known-secrets signature is an HMAC under the pool key, over a fixed domain label then secretmask's existing
   sha256 of the sorted set (plan review 5 N8; plan review 9 N1: chunkName is a plain HMAC of the chunk's bytes, so an
   equal pool name needs a chunk that is exactly the label followed by the set digest, and the tag is never stored bare,
@@ -189,7 +195,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 (a recorded hash stays put, below); the same for the same inputs. knownSecretsTag
   equals HMAC-SHA256(key, domain label + set signature), as D3 states, differs from the signature and between two keys, and is null with no set
   loaded (then no entry). The scan-rules list holds every direct require of the seven modules except
-  the test's exempt list. backuppoolpredict.js is in that exempt list: it shapes the scan key, never stored bytes,
+  the test's exempt list; and every exempt name is still a direct require of one of the seven and is not in
+  SCAN_RULES_MODULES, so a stale exemption goes red (plan review 15 N4). backuppoolpredict.js is in that exempt list: it shapes the scan key, never stored bytes,
   and a change to it can only unpredict a file (a different key), never store a different one (plan review 7 W3).
 - Entries: for each stored file `names[i] === chunkName(poolNamingKey, piece i)`, a repeated piece included; its
   sealedBytes equals the sum of real seal lengths, with pieces around the 4096 frame floor and across a Padme step; each
@@ -198,15 +205,18 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   injectable (deps.yielder, default backupsnapshot's yielder), and the test's yielder reloads the set on the pause just
   before that file's SECOND block (the first pause after a block has been masked; the walk's first pause in a file,
   backupsnapshot.js:1037, comes before the read and the scan, so a reload there tests nothing; plan review 9 W2), and a
-  second case reloads A, then B, then A between blocks and must still write none (the rebuild count, plan review 9 W3), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (a test seam on the
-  entry builder) drops statEntries and a weekly backup still completes.
+  second case reloads A, then B, then A between blocks and must still write none (the rebuild count, plan review 9 W3), so the reload never rests on YIELD_MS timing (plan review 8 N1); a throw in entry building (deps.entryHook, a throw
+  point the entry builder calls per file; plan review 15 W1) drops statEntries and a weekly backup still completes.
 - The exact set of expected paths has an entry (so a builder that drops every entry fails).
-- statEntries on the stored, unchanged, failed and thrown answers; stripped from runBackup's result, and so is
+- statEntries on the stored, unchanged, failed (a roots fail included, plan review 15 N2) and thrown answers; stripped from runBackup's result, and so is
   statEntriesDropped; the drop tests assert `statEntriesDropped === true` on the snapshot answer and its absence from
   runBackup's result (plan review 12 N1).
-- Deterministic skips: each catch path in the scanners (a failed inflate, the PDF and office catches, the catch-all)
-  forced in a test writes no entry; each listed walk skip writes SKIPPED.
-- A throw in the piece loop (a seam there) drops statEntries and the backup completes; a flush failing mid-file leaves
+- Deterministic skips: each catch path in the scanners forced in a test writes no entry, each by a NAMED means (plan
+  review 15 W1; the walk destructures scanFile at backupsnapshot.js:54 and backupscan destructures mask at :41, so
+  patching an export after load reaches neither): a failed inflate by a real PDF whose FlateDecode stream is corrupt;
+  the PDF and office catches by a truncated PDF and a truncated office zip; the catch-all, which no input reaches, by
+  deps.scanFile (a wrapper the walk calls, default backupscan.scanFile) returning that catch's exact answer; each listed walk skip writes SKIPPED.
+- A throw in the piece loop (deps.pieceHook, a throw point called per piece inside the new try; plan review 15 W1) drops statEntries and the backup completes; a flush failing mid-file leaves
   no entry for that file.
 - The require test reads SOURCE TEXT with a pattern that also catches double-quoted, template-literal and `../engine/`
   forms of require (plan review 7 N5), so the lazy requires count too: backupscan's backuppdf (a scan-rules module) and
@@ -231,7 +241,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   walk builds a rejected entry; plan review 13 N3); a dropped run
   omits statEntries, a run with no files carries []; the deadline through an injected now; keepKeys changed through a
   NAMED root unpredicts.
-- A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts).
+- A scanner refusal whose why equals a deterministic one is not marked (only the verdict field counts): produced by
+  deps.scanFile returning `{ action: 'skip', why: 'compressed content (cannot be scanned)' }` with no verdict, since no
+  real refusal shares that why (plan review 15 W1).
 - Racy stat: a fractional statClock (an old file) still writes its entry, so the floor cannot be dropped (plan review
   12 N2); a file rewritten within 2 seconds of its read writes no entry; a file whose stamp is in the future
   (statClock behind it) writes none (plan review 7 N1); a file whose MTIME is set far in the past with utimes (its
@@ -333,3 +345,7 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Plan round 14 (sonnet, a156711ec5): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 2 NIT, all folded: predictFiles' own catch
   tested with a broken table and a job queued mid-yield (W1); a deadline passing after entry (W2); NITs: the try's
   wording matches the chunkName rule, keptKeysVerdict replaces keptKeys.
+- Plan round 15 (opus, d0493af062): 0 BLOCKER, 1 WARNING, 0 CONVENTION, 4 NIT, all folded: every seam named
+  (deps.scanFile, deps.entryHook, deps.pieceHook, real malformed inputs where they exist) (W1); NITs: the parenthesis,
+  statEntries set before rootsOf with a roots-fail case, the Node version in the rules hash and the compile-read
+  residual in D2, the exempt list checked for staleness.
