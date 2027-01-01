@@ -121,16 +121,17 @@ carried naming key and reads each chunk at its pool key.
 - D3, the manifest bytes: parent section 3 says the running charge includes the manifest grant and the stale
   re-extends, which the gate's worstCase reserved. After sealing, with `size = sealed.length`:
   `run.charge.bytes + (MAX_REGRANTS + 1) * size > run.worstCase.bytes` ends `budget` with no grant asked (manifestAsks
-  0); so does `!roomLeft(lastRem, lastAt, c4, run.worstCase, run.weeklyCost)` (backuppoolextend.js:102-109), with
-  `c4 = { objects: run.charge.objects, bytes: run.charge.bytes + (MAX_REGRANTS + 1) * size }`, the charge with the four
-  grants' bytes in it. This second check is a BACKSTOP, kept on the owner's call (review round 3 W7), and the plan says
-  plainly what it can and cannot catch: for every field where the charge is at most the worst case, roomLeft's test
+  0). There is NO second roomLeft check here (owner's call after review round 3 W7, decided on the fold's
+  measurement): for every field where the charge is at most the worst case, roomLeft's test
   `R - (charge - A) < weeklyCost + max(0, worstCase - charge)` reduces to `R + A < weeklyCost + worstCase`, which does
-  not read the charge at all. The first check makes `c4.bytes <= worstCase.bytes`, storeBatch keeps the objects charge
+  not read the charge at all. The first check makes the charge plus the four grants' bytes at most worstCase.bytes, storeBatch keeps the objects charge
   within the worst case, and nothing between step 5 and step 8 changes lastRem, lastAt, worstCase or weeklyCost (the
-  seal asks nothing; a step 5 re-gate checks roomLeft itself, :1172). So with step 5's own roomLeft in place, step 8's
-  can never fail where step 5's passed: the manifest's bytes reach roomLeft only through the worst case, which the
-  first check already holds them to. It fires only if step 5's check is missing, and C11 tests it that way.
+  seal asks nothing; a step 5 re-gate checks roomLeft itself, :1172). So a roomLeft check at step 8
+  could never fail where step 5's passed: the manifest's bytes reach roomLeft only through the worst case, which the
+  first check already holds them to. A check that no test can turn red on correct code is left out rather than kept
+  as an untested backstop. Weakest premise: that nothing between step 5 and step 8 ever adopts a new relay figure;
+  a later slice adding a relay request there (a probe, a fill) must re-run roomLeft before the grant, as D8 requires
+  for any new request.
   Each grant request then adds `size` bytes to `run.charge` when it is counted: the pool phase passes putManifest a
   deps copy whose `onManifestAsk` calls takeSnapshot's counter (:913-917) and then charges. Charging all four up front
   would over-report the charge on the answer; charging per ask matches what the relay may have taken (it charges the
@@ -586,13 +587,8 @@ PUT on the fake fetch, /manifest-pool) unless it names a module. Each CONTROL ca
   manifestAsks 0 and beforeManifest never called (no reservation written); the roomLeft half (review round 3 W7):
   worstCase.bytes ample but the last storeBatch's full figure too small for the run (roomLeft false,
   backuppoolextend.js:102-109) ends budget at STEP 5 (roomDue is set by that figure, :1412), with the seal marker of
-  C16 absent, manifestAsks 0 and beforeManifest never called. Step 8's roomLeft backstop is tested under a mutant
-  that removes step 5's check: the same arm then ends budget at step 8, seal marker PRESENT, manifestAsks 0 and
-  beforeManifest never called; a mutant removing both checks reaches the grant, red. The arm the owner asked for
-  (step 5 passing, step 8 failing, on the real code) cannot be built: section 3 shows step 8's roomLeft reads the
-  same R + A against weeklyCost + worstCase as step 5's, whatever the charge, once the first check holds the charge
-  within the worst case, so a mutant removing step 8's check alone stays green, and C11 says so rather than claim
-  an arm it cannot have; after a complete run with one grant,
+  C16 absent, manifestAsks 0 and beforeManifest never called; a mutant removing step 5's roomLeft check reaches the
+  grant, red (step 8 has no roomLeft check, section 3 D3); after a complete run with one grant,
   `pool.charge.bytes` rose by exactly one sealed size. CONTROLS: a mutant with no up-front check is red on the
   one-byte-less arm; a mutant that keeps the check but charges nothing per ask is red only on the "rose by exactly one
   sealed size" arm, which is the arm that catches it; a mutant checking after beforeManifest is red on "never called".
@@ -828,12 +824,9 @@ Round 3 (opus): 0 B, 8 W, 0 C, 6 N
   :17-18, :149); and between step 5 and step 8 nothing changes lastRem, lastAt, worstCase or weeklyCost (a figure is
   adopted only at :1214, :1231 then the pass re-gate :1245 via :1172, and :1412 with roomDue, judged at step 5). So
   step 8's roomLeft, with or without the manifest's bytes added to the charge, cannot fail where step 5's passed, and
-  the owner's arm cannot be built on correct code. Applied instead: step 8 keeps roomLeft with `c4` (the charge plus
-  the four grants' bytes) as a stated backstop (section 3); C11's arm ends budget at step 5 with the seal marker
-  absent, and under a mutant removing step 5's check the same arm ends at step 8 with the marker present and
-  beforeManifest not called, so step 8's check is exercised and removing both goes red. A mutant removing step 8's
-  check ALONE stays green, and C11 says so. For the owner: if a reachable step 8 arm is wanted, the check would have to
-  test something roomLeft does not (for example the relay's bytes against the grants alone, without the worst case).
+  the owner's arm cannot be built on correct code. Owner's decision on that measurement: step 8's roomLeft check is
+  DROPPED (a check no test can turn red is dead weight); step 8 keeps only the worst-case check on the four grants'
+  bytes; C11's roomLeft arm ends budget at step 5, and a mutant removing step 5's check goes red at the grant.
 - W8 fixed: kosmos#12129 cited in "Not in this slice" and weakest premise 2, and added beside the memory gate in the
   parent's order of work d.
 - N1 fixed: primedFrom is called 13 times (14 occurrences include its definition at :77); relayK 25 confirmed; the
