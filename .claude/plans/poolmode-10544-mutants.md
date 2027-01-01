@@ -257,3 +257,19 @@ Set-form rows below replace them. The C32 bare-await row replaces the red-by-tim
 | C35 N3a r11 | the re-gate view not frozen at the top | yes | rc 1, 1 of 1 failed |
 | C35 N3b r11 | the gate view not frozen at the top | yes | rc 1, 1 of 1 failed |
 | C17 N6 r11 | the tEnd period check moved above the nothing check (rerun after the five-readings premise was dropped) | yes | rc 1, 1 of 2 failed |
+
+## Review round 12 (01-01)
+
+| check | mutant | red seen | run |
+|---|---|---|---|
+| C35 W1a r12 | no below-t refusal at the gate | yes | rc 1, 1 of 1 failed |
+| C35 W1b r12 | no cap at the deadline's distance from t | NO | rc 0, 0 of 1 failed |
+| C35 W1c r12 | no cap and no below-t refusal | yes | red by timeout (no answer in 150 s, killed) |
+| C29 N2 r12 | an ok pass answer under another bucket is not a move | yes | rc 1, 1 of 1 failed |
+| C29 N3a r12 | the pass's end passed through unchecked | yes | rc 1, 1 of 1 failed |
+| C29 N3b r12 | storeBatch's end passed through unchecked | yes | rc 1, 1 of 1 failed |
+| C20 N5 r12 | the proved entry kept as given, not copied | yes | rc 1, 1 of 1 failed |
+| C17 N4a r12 | the nothing check reads an empty objects map in pool mode | yes | rc 1, 20 of 27 failed |
+| C20 N4b r12 | a stored name not skipped when seen again | yes | rc 1, 1 of 27 failed |
+
+C35 W1b is EQUIVALENT while the below-t refusal holds: a gate-time reading at or past t cannot leave more than deadlineMs - t, so the cap only binds when the refusal is gone (W1c, red by timeout). W1c left its test child running after the 150 s kill; it was stopped by its pid.

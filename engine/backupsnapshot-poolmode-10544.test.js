@@ -38,7 +38,7 @@ const MD5 = 'c'.repeat(32);
 function keys(ctxOver) {
   const member = hpkeKeyPair(), nk = crypto.randomBytes(32), dev = crypto.generateKeyPairSync('ed25519');
   return { member, nk, nkId: require('./backupkeys').namingKeyId(nk), dev, poolKey: crypto.randomBytes(32),
-    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: PERIOD, snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
+    ctx: Object.assign({ org: 'o1', member: 'm1', epoch: '1', period: snap.periodOf(Date.now()), snapshot: 's-' + crypto.randomBytes(4).toString('hex') }, ctxOver) };
 }
 function tree(files) {
   const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbpool-')));
@@ -759,6 +759,12 @@ test('C35 (c) the gate timer on a real epoch clock and the far-deadline refusal'
     assert.equal(old.pool.end, 'failed', old.pool.because);
     assert.equal(old.because, 'this computer\'s clock gave no usable time');
     assert.equal(far.pool.because, 'the pool deadline is more than 15 minutes ahead');
+    // A clock stepping back an hour after the first reading, and a gate that never answers (review round 12 W1): the
+    // gate-time reading is below the run's first, so the run ends deadline without racing the gate at all.
+    let nR = 0;
+    const back = await take(k, w, t, { pool: { table: t, bucket: null, deadlineMs: Date.now() + 300 } }, { now: () => (++nR === 1 ? Date.now() : Date.now() - 3600 * 1000), poolGate: () => new Promise(() => {}) });
+    assert.equal(back.pool.end, 'deadline', back.pool.because);
+    assert.equal(back.pool.because, 'this computer\'s clock went back before the pool gate');
     // The re-gate's default time limit (review round 11 N2): no poolHookMs, a hook answering go after 20 ms.
     const slow = await take(k, w, t, {}, { poolRegate: () => new Promise((res) => setTimeout(() => res({ go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }), 20)) });
     assert.equal(slow.pool.end, 'noManifest', slow.pool.because);
@@ -1007,6 +1013,25 @@ test('C29 the pass is given the gate\'s weeklyCost (review round 7 W2)', async (
     assert.equal(r.pool.end, 'noManifest', r.pool.because);
     assert.equal(pass.calls.length, 1, 'premise: the pass ran');
     assert.deepEqual(pass.calls[0].ctx.weeklyCost, wk);
+    // An ok pass answer naming another bucket than the run's given one ends moved/bucket (review round 12 N2).
+    const given = () => ({ pool: { table: t, bucket: { prefix: 'h/bucket/' }, deadlineMs: Date.now() + 60000 } });
+    const pb = fakePass(() => ({ bucketPrefix: 'h/bucket2/' }));
+    const rb = await take(k, w, null, given(), { poolExtendPass: pb.fn });
+    assert.equal(pb.calls.length, 1, 'premise: the pass ran');
+    assert.equal(rb.pool.end, 'moved', rb.pool.because);
+    assert.equal(rb.pool.moved, 'bucket');
+    const rbc = await take(k, w, null, given(), { poolExtendPass: fakePass(() => ({ bucketPrefix: 'h/bucket/' })).fn });
+    assert.equal(rbc.pool.end, 'noManifest', `CONTROL: the same bucket goes on: ${rbc.pool.because}`);
+    // A callee's end outside its list reads as weekly (review round 12 N3); one on the list passes through.
+    const bad = { ok: false, end: 'noManifest', because: 'an end the pass never gives' };
+    const rx = await take(k, w, t, {}, { poolExtendPass: fakePass(() => bad).fn });
+    assert.equal(rx.pool.end, 'weekly', rx.pool.because);
+    const rxc = await take(k, w, t, {}, { poolExtendPass: fakePass(() => ({ ok: false, end: 'poolOff', because: 'off' })).fn });
+    assert.equal(rxc.pool.end, 'poolOff', 'CONTROL: a listed end passes through');
+    const rs = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => ({ ok: false, end: 'choice', because: 'an end storeBatch never gives' })).fn });
+    assert.equal(rs.pool.end, 'weekly', rs.pool.because);
+    const rsc = await take(k, w, t, {}, { poolStoreBatch: fakeStore(() => ({ ok: false, end: 'rotate', because: 'rotate' })).fn });
+    assert.equal(rsc.pool.end, 'rotate', 'CONTROL: a listed end passes through');
   } finally { w.done(); }
 });
 
@@ -1051,6 +1076,18 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
     const given2 = { pool: { table: await newTable(), bucket: { prefix: 'h/bucket/' }, deadlineMs: Date.now() + 60000 } };
     const rmc = await take(k, w, null, given2, { poolStoreBatch: fakeStore(() => ({ bucketPrefix: 'h/bucket/' })).fn });
     assert.equal(rmc.pool.end, 'noManifest', `CONTROL: the same bucket goes on: ${rmc.pool.because}`);
+    // Each proved entry is read once and its copy kept (review round 12 N5).
+    const reads = { key: 0, lock: 0 };
+    const counting = fakeStore((i, items, run, b0) => {
+      for (const [n, v] of b0.proved) b0.proved.set(n, { get key() { reads.key += 1; return v.key; }, get lockedUntilMs() { reads.lock += 1; return v.lockedUntilMs; } });
+      return {};
+    });
+    const ro = await take(k, w, await newTable(), {}, { poolStoreBatch: counting.fn });
+    assert.equal(ro.pool.end, 'noManifest', ro.pool.because);
+    const n = Object.keys(ro.pool.stored).length;
+    assert.ok(n > 0, 'premise: names stored');
+    assert.deepEqual(reads, { key: n, lock: n });
+    for (const v of Object.values(ro.pool.stored)) assert.deepEqual(Object.getOwnPropertyDescriptor(v, 'key').get, undefined, 'the copy, not the answer');
     // The ceiling is read at the check, as uploadManifest reads it (review round 11 W1): the run starts 30 minutes
     // into this period, the clock moves 6 days on (the same period) when storeBatch is called, and the lock is
     // 38 days past that, which is past the run's start plus LOCK_MAX_MS and an hour.
