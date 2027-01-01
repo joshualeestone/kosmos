@@ -196,8 +196,8 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
   catch (plan review 3 B3), and an unpredicted file costs its upper bound, never a wrong zero. A THIRD departure from
   the same parent sentence: its "keepKeys file that could not be read" (SKIPPED) is narrowed (enforced: keptKeys, backupsnapshot.js:381-387, returns the same null for every parse throw and a
   non-object, so a new `keptKeysVerdict(buf, keys)` REPLACES it (its only caller is the
-  walk, backupsnapshot.js:1054, and it is not exported; plan review 14 N2) and answers { kept } | { why: 'notObject' } (a
-  SyntaxError or a non-object) | { why: 'unread' } (any other throw); the backup's own skip is unchanged for both whys,
+  walk, backupsnapshot.js:1054, and it is not exported; plan review 14 N2) and answers { kept } | { kind: 'notObject' } (a
+  SyntaxError or a non-object) | { kind: 'unread' } (any other throw); the backup's own skip is unchanged for both whys,
   and only 'notObject' writes SKIPPED; plan review 11 W1) to a parse that fails
   with a SyntaxError or gives a non-object; any other throw writes no entry, for the same reason (plan review 7 N4). (Moved here from the Review log, plan review 10 N5.)
 - D5: the require test covers the DIRECT requires of the listed modules, not every file they reach as the parent
@@ -427,3 +427,6 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
 - Build 12-31 19:55: keptKeysVerdict answers { kind: 'notObject' | 'unread' }, not { why }: pre-pr's plain-words test
   (web.personalbackup-job-7404.test.js) reads every engine why as person-facing, and neither value ever reaches a person
   (the skip record keeps its own why). Same meaning, another field name.
+- Code review round 1 (opus, 7ed595463d): 0 BLOCKER, 5 WARNING, 1 CONVENTION, 2 NIT. Folded so far: W5 (the tag and the
+  scan keys cached per known-secrets build, push compares the build count only; the recorded memory measure, one
+  shared key, now matches the code), C (stale keptKeys comment), N1 (D4 says kind). W1 to W4 and N2 are tests, next.
