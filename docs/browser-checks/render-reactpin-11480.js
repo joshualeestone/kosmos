@@ -51,9 +51,9 @@ const srv = http.createServer((req, res) => {
       // The window in Josh's report: about 1200 by 830.
       const page = await browser.newPage({ viewport: { width: 1200, height: 830 } });
       /* kosmos#12074: every wait ends on two animation frames. Measured on hosted Linux (bcmeasure-12074 runs 53060058888 and
-         53060666759): a fresh headless WebKit runs no rendering update for a while unless a frame is asked for, so the
-         per-row size observer had not yet recorded a row's height when the row grew, and never scrolled (the first launch
-         in a job failed 10 of 10). A 1 s wait alone still failed 4 of 5; two frames passed 20 of 20. A frame only lets the
+         53060666759): the first WebKit launch in a job failed 10 of 10; a 1 s wait alone still failed 4 of 5; two frames
+         passed 20 of 20. The likely cause: a fresh headless WebKit runs no rendering update until a frame is asked for,
+         so the per-row size observer had not yet recorded the row's height when it grew. A frame only lets the
          page run what it already would; a page with no floor hold for a growing row still leaves it under the composer. */
       const pause = async (ms) => { await page.waitForTimeout(ms); await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); };
       const errs = [];
