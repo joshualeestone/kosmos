@@ -224,11 +224,13 @@ const width = (page) => page.evaluate(() => {
         const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
         const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
         const at = (x, y) => { const d = ctx.getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2]]; };
-        // kosmos#10934, kosmos#12049: below at x 400, clear of the store badges fixed at the bottom left of a desktop
-        // window, which are not page content and would read as the band: the App Store badge 16 px in and about 120 wide,
-        // Google Play's beside it to about 291 px, and their X 34 px beyond (at x 200 this read Google Play's artwork).
-        return { inside: at(20, Math.max(10, natural - 20)), below: at(400, img.height - 20) };
+        // kosmos#10934, kosmos#12049: the store badges are fixed at the bottom left of a desktop window and are not page
+        // content, so below is read 40 px right of their box (#sbadge, its X included), wherever they end.
+        const sb = document.getElementById('sbadge');
+        const x = Math.max(400, sb ? Math.ceil(sb.getBoundingClientRect().right) + 40 : 0);
+        return { x, inside: at(20, Math.max(10, natural - 20)), below: at(x, img.height - 20) };
       }, { url, natural });
+      ok(t + ' control: the band pixel is on the page, left of the gutter', two.x < W - BAR - 20, JSON.stringify(two));
       ok(t + ' a dialog up: below the page content is dimmed once, like the page', near(two.below, two.inside), JSON.stringify(two));
       await page.context().close();
     }
