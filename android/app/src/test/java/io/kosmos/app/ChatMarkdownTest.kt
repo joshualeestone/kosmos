@@ -268,9 +268,12 @@ class ChatMarkdownTest {
                 assertTrue(read.none { it.bold || it.italic || it.strike })
             }
         }
-        // Closed, the same run is emphasis around all of it.
-        val closed = Chat.spans("** " + "`a` ".repeat(2_400) + "**")
-        assertTrue(closed.all { (it as Chat.Span.Text).bold })
+        // Closed, the same run is emphasis around all of it, in every arm.
+        for ((mark, emphasised) in listOf<Pair<String, (Chat.Span.Text) -> Boolean>>(
+            "**" to { it.bold }, "__" to { it.bold }, "~~" to { it.strike }, "*" to { it.italic }, "_" to { it.italic })) {
+            val closed = Chat.spans(mark + "x " + "`a` ".repeat(2_400) + "x" + mark)
+            assertTrue("$mark closed over 2,400 code spans", closed.all { emphasised(it as Chat.Span.Text) })
+        }
     }
 
     /** Sonya Blade's second read (#8046): bold, `__` and strike take a code span whole, as the italics do, so code that
