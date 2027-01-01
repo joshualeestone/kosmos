@@ -1071,7 +1071,10 @@ async function snapshotInner(input, deps, added, state, fail) {
       const before = BigInt(Math.floor(b.readStartMs) - RACY_MARGIN_MS) * 1000000n;
       if (!(BigInt(b.f.mtimeNs) < before && BigInt(b.f.ctimeNs) < before)) return;   // racy, or a stamp in the future
       const base = { path: b.f.path, size: b.f.size, mtimeNs: b.f.mtimeNs, ctimeNs: b.f.ctimeNs, ino: String(b.f.ino), scanKey: b.key };
-      const e = require('./backuppooltable').statEntryOf(skippedEntry ? Object.assign(base, { skipped: true })
+      // deps.statEntryOf is a seam (no real walk builds an entry the table rejects); lazy, so loading this file loads
+      // neither backuppooltable nor backupstate (plan review c2b 17 N1).
+      const accept = typeof deps.statEntryOf === 'function' ? deps.statEntryOf : require('./backuppooltable').statEntryOf;
+      const e = accept(skippedEntry ? Object.assign(base, { skipped: true })
         : Object.assign(base, { chunks: b.names.length, sealedBytes: b.sealedBytes, names: b.names }));
       if (e) state.statEntries.push(e);
     } catch { dropEntries(); }

@@ -85,6 +85,9 @@ the snapshot, and the stat entries are built by the walk itself. So c2 is now th
      string per distinct input tuple (most files under a root share one) and the listing's own mtimeNs and ctimeNs
      strings reused; measured at MAX_FILES during the build and recorded here, with a CEILING: over 512 MiB of
      entries at MAX_FILES sends the design back to plan review before the PR (plan review 21 N3) (plan review 5 W5).
+     MEASURED 12-31 (Node 26.8.1, --expose-gc, heap after gc, entries built through statEntryOf with one shared scan key
+     and distinct stamp, ino and name strings): 500,000 entries take 244.8 MiB with one name each and 328.4 MiB with
+     three, under the 512 MiB ceiling. Path strings are counted in full here; the walk shares them with the listing.
    - RACY STAT (plan review 5 N1, git's racy-clean rule): an entry is written only when BOTH mtimeNs and ctimeNs are
      before readStartMs - RACY_MARGIN_MS (a named constant, 2000, with a doc comment: git's racy-clean margin covers
      a 2 s mtime granularity; plan review 21 C1). A non-finite readStartMs (NaN, Infinity) writes no entry for THAT
