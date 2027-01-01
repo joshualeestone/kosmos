@@ -1,0 +1,54 @@
+/**
+ * kosmos#12105: random-looking binary files (encrypted files, blobs with no known signature) were left out of
+ * backups from about 2 MiB, because binaryClean's joined view deleted EVERY non-printable byte and the printable
+ * bytes that were left joined into runs that long_token (and assigned_secret, url_credential) fired on. The view now
+ * deletes only a LONE non-printable byte. Both arms: random bytes are stored, and a key split by one control byte
+ * inside random bytes is still refused, including a long_token-only key that no other view can see.
+ */
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const bs = require('./backupscan');
+const sm = require('./secretmask');
+
+// Seeded random bytes, the same for every run.
+function rnd(seed, n) {
+  const out = Buffer.alloc(n);
+  let off = 0;
+  let i = 0;
+  while (off < n) off += crypto.createHash('sha256').update(`${seed}:${i++}`).digest().copy(out, off);
+  return out;
+}
+const MIB = 1024 * 1024;
+// A key secretmask sees only as long_token (no known prefix), as Azure and SendGrid-style keys are; each 16-character
+// half is too short for long_token, so only a view that joins across the split byte can see it.
+const TOKEN = 'Zq8vLm3pWx7yR2tK' + 'b9Nc4Hd6Fg1Js5Qe';
+const at = (buf, i, mid) => Buffer.concat([buf.subarray(0, i), mid, buf.subarray(i)]);
+
+test('#12105 precondition: the token is long_token-only and neither half fires on its own', () => {
+  assert.deepEqual(sm.mask(TOKEN, { plain: true }).fired.map((f) => f.kind), ['long_token']);
+  assert.equal(sm.mask(TOKEN.slice(0, 16), { plain: true }).fired.length, 0);
+  assert.equal(sm.mask(TOKEN.slice(16), { plain: true }).fired.length, 0);
+});
+
+test('#12105 random-looking binary files of 2 MiB are stored, not skipped as holding a credential', () => {
+  for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {   // 'c' is the seed the card traced long_token on
+    const r = bs.scanFile(`agents/a/blob-${seed}.bin`, rnd(seed, 2 * MIB));
+    assert.equal(r.action, 'store', `seed ${seed}: ${r.why || ''}`);
+  }
+});
+
+test('#12105 CONTROL: a key split by one control byte inside the same random bytes is still refused', () => {
+  const split = Buffer.concat([Buffer.from(` ${TOKEN.slice(0, 16)}`), Buffer.from([1]), Buffer.from(`${TOKEN.slice(16)} `)]);
+  const whole = Buffer.from(` ${TOKEN} `);
+  for (const seed of ['a', 'c', 'f']) {
+    const base = rnd(seed, 2 * MIB);
+    assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, whole)).action, 'skip', `seed ${seed}: the whole token`);
+    assert.equal(bs.scanFile('agents/a/k.bin', at(base, MIB, split)).action, 'skip', `seed ${seed}: the token split by \\x01`);
+  }
+  // And a known key split at its prefix, as #5535 checks in a small blob, now inside random bytes.
+  const key = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
+  const sk = Buffer.concat([Buffer.from(' sk-ant-'), Buffer.from([1]), Buffer.from(`${key.slice(7)} `)]);
+  assert.equal(bs.scanFile('agents/a/k.bin', at(rnd('b', 2 * MIB), MIB, sk)).action, 'skip', 'sk-ant- then \\x01 then the rest');
+});
