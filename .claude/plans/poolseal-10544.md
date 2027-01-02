@@ -502,7 +502,7 @@ carried naming key and reads each chunk at its pool key.
     existing forced-pass arm and end runs that no replay touches. D3 rejected "record it for d" because it left a
     real 429 on the fallback; here that argument is met only in part, and this is D7's weakest premise (review round
     15 N4): the excess past the worst case is at most one batch in all (after any overshoot no later pass can start),
-    it matters only on an end after one (a later batch's pass ends `budget` before any /extend), and on such an end the fallback's room rests on
+    it matters only on a fall-through end at or after the overshooting pass (that pass's own failing end, a later list refusal or second stale, or a later pass's `budget` before any /extend; review round 17 N2), and on such an end the fallback's room rests on
     slice d's worst case reserving for replays. Its `demoted` names go
     into sendPoolList's failing answer's `demoted` whatever branch decides (c2c section 2: every extend answer counts;
     the walk joins them at :1224-1226, ahead of its end tests). sendPoolList has no `state` (its parameters, section
@@ -892,7 +892,7 @@ it as "(Reaching the phase)":
 - Every arm that tests the LIST phase, and every migrated run expected to reach it, asserts first that the list was
   asked: MANIFEST_POOL_ROUTE is in `routes(c)` (poolmode2), the fake poolSendList was called (the unit file), or the
   test's own macRequest saw at least one /manifest-pool request (c3a1). An arm about the forced pass also asserts
-  its /extend count (at least one where the pass is sent, exactly zero where its subject is that nothing is sent).
+  its own exact /extend count and its /manifest-pool count, as C6's head states (review round 17 N1).
 - An arm whose subject is an end BEFORE the phase or step it tests (step 4's no-bucket, step 3's MAX guard, step
   5's re-gate or roomLeft, step 8's budget, step 9's beforeManifest, the forced pass's charge or roomLeft) asserts the exact end AND the exact
   sentence in `pool.because` (NO_BUCKET_WHY, TOO_MANY_POOL_WHY, MANIFEST_BYTES_WHY, the roomLeft sentence at
@@ -1224,8 +1224,8 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   round 16, the per-arm sweep): MANIFEST_POOL_ROUTE exactly once in `routes(c)` (the fixed refusal, `o.refuse[route]`,
   answers batch 1 and every D6 row but stale ABANDONs at once, section 6) and no EXTEND_ROUTE after it (no row but
   stale runs the forced pass; counted after it, so the walk's own /extend, which depends on the arm's table, is not
-  in the count). CONTROL: the clean list completes and calls both, with MANIFEST_POOL_ROUTE exactly once per batch of
-  its n names (ceil(n / 900), poolBatchesOf) and no EXTEND_ROUTE after the first. The forced pass's three ends, each through takeSnapshot with `staleOnce: 2` over a
+  in the count). These arms and their control run on C2's tree (two files) on a fresh table, so n = 3 and the list is one batch (review round 17 N3).
+  CONTROL: the clean list completes and calls both, with MANIFEST_POOL_ROUTE exactly once (one batch of n = 3, poolBatchesOf) and no EXTEND_ROUTE after it. The forced pass's three ends, each through takeSnapshot with `staleOnce: 2` over a
   primed table whose every name is PROVED past the floor (so the walk sends no /extend and each option acts on the
   forced pass alone; review round 7 W1). They prime from an `r1` built exactly as C6b's (1,800 names, its `budget` helper and
   relay, asserting `complete` and 1,800 stored names; review round 9 B1). Each of the three passes the whole pool form,
@@ -2199,3 +2199,4 @@ Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
 - N1 fixed: D7's weakest premise and section 6's charge paragraph say the excess past the worst case is at most one batch in all and a later batch's pass ends `budget` before any /extend (roomLeft first, then the charge test); the round 15 N4 log line and (g2)'s "by one batch" (it is 600) say the same.
 - N2 fixed: Order of work step 1 names POOL_LIST_ENDS, defined and exported beside calleeEnd and POOL_PASS_ENDS.
 - Per-arm counts sweep (owner's call), each derived from extendPass (backuppoolextend.js:177-259: an `unknown` name is demoted and the pass goes on, :209; a refused answer ends it, :187), the read order and poolfake (:91 logs before answering, :136-141). C6: main and (g) /manifest-pool 3, coordinator /extend 2 ((g) 4 deliveries); (a) 2 and 2 (was "at least one"); (b) and its demote sub-arms 3 in all (batch 2 twice) and 2; (c) 2 and 0, control 3 and 2; (d), (d'), (d''), (d''') 2, stub once, 0; (e) 2 and 2; (f) 3 and 2 (none for batch 2); (g') 2, 2 deliveries, 0 at the coordinator, control 2, 1 delivery, 0; (g2) 4, 8 deliveries, 4. C6b: stale run 3 and 2, no-stale run 2 and 0, abandon arm 2 and 2 (was "at least one"). C8b: the four list-outcome arms MANIFEST_POOL_ROUTE exactly once and no EXTEND_ROUTE after it, the clean control once per batch and none after the first; moved and access 2 and 1 (was "at least one"); budget 2 and 0, its 900 control 3 and 2.
+- Round 17 (opus): 0 B, 0 W, 0 C, 3 N. CONVERGED. N1: Reaching the phase asks for each arm's exact /extend and /manifest-pool counts. N2: D7's premise names every end at or after the overshooting pass. N3: C8b's list-outcome arms and control named C2's tree on a fresh table (n = 3, one batch).
