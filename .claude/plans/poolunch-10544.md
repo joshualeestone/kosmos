@@ -97,7 +97,9 @@ if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.siz
 }
 ```
 
-- `pin.table` because `table` is first bound at step 11 (:1684, `const table = pin.table;`); `listed` and `state` are
+- `pin.table` because the manifest phase's own `table` is bound at step 11 (:1684, `const table = pin.table;`; an
+  earlier `table` at :1213 belongs to the walk's `if (poolMode)` block, :1212-1284, and is out of scope by step 3b,
+  plan round 4 N1); `listed` and `state` are
   the same values step 12 reads (:1706, :1701). Step 3b adds no memoryAt seam and names no memoryAt (section 4, what
   M2c's naming check :1654-1659 allows).
 - The hash is the same value step 6 used to compute: poolContentHash (:979-982) reads only `m.files`, `m.redacted`,
@@ -510,7 +512,11 @@ unchanged run uses only routes it already answers, and the check is that the man
   Map() }`): the result has no `sealed` key (`Object.hasOwn(out, 'sealed') === false`), `bucket` and the index
   unchanged. This is the form that can fail: with `unchanged` dropped from the answer, withRun's `ok && !unchanged`
   would write `sealed` (backupstate.js:570). A slot starting with `sealed: r1.sealedHash` would read the same either
-  way, since the answer's sealedHash is that same value, so it is not used (N5 of plan round 2). Second arm: one name PROVED
+  way, since the answer's sealedHash is that same value, so it is not used (N5 of plan round 2). And a second
+  withRun over a slot whose `sealed` is a DIFFERENT value (`sealed: 'a'.repeat(64)`, premise `'a'.repeat(64) !==
+  r2.sealedHash`): the result's `sealed` is still `'a'.repeat(64)`, so an unchanged answer keeps the period's `sealed`
+  as the c3b sketch asks (plan round 4 W1); with `unchanged` dropped, withRun would overwrite it with the answer's
+  sealedHash and this goes red. Second arm: one name PROVED
   at `FLOOR() - 1`, the same `budget` form (premise `extendNames.length === 1`, so the figure admits exactly the pass's
   one object): exactly one /extend (the pass), still `unchanged`, still no manifest route. CONTROL: run 2 with
   `lastSealed: 'f'.repeat(64)` and `budget((v) => ({ objects: v.extendNames.length, bytes: 2 ** 30 }))` (the bytes
@@ -551,8 +557,8 @@ unchanged run uses only routes it already answers, and the check is that the man
   written, since it needs storeBatch to report its PUT-200s (N4 of plan round 2). Its hand-mutant stand-in for step
   8: `&& state.pool.charge.objects === 0` added to step 3b's condition, which forces a seal whenever the run charged a
   grant object. Arms (a) and (b) both go red (each charges the one PUT: end `complete`, one manifest PUT); U1 stays
-  green (charge 0), so the stand-in is told apart from the placement mutants; U6's second arm also goes red if the
-  pass's /extend is charged to `state.pool.charge` (seen when applied and recorded in the PR body, not claimed here).
+  green (charge 0), so the stand-in is told apart from the placement mutants; U6's second arm also goes red, since the
+  pass's /extend is charged to `state.pool.charge` (plan round 4 N2, which applied it).
   The placement mutants of U1 turn both arms red as in U6. Neither arm can see a relay that forgets the earlier
   manifest's list row for the key (the fake records no such list for run 1 beyond its own answer); that is the
   weakest premise's third part.
