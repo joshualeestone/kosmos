@@ -1128,7 +1128,9 @@ function ownerOf(key) {
   return parts.length >= 3 && parts[0] && parts[1] && parts[2] ? `${parts[0]}/${parts[1]}` : null;
 }
 
-/* Upload one sealed manifest. deps as uploadChunks. opts (both required):
+/* Upload one sealed manifest. deps as uploadChunks, plus deps.memoryAt(point), tests only: called synchronously at
+   'upload-before-ask', a synchronous throw from it ignored, the hook synchronous (kosmos#10544 c3a3).
+   opts (both required):
      bucket   the bucket path its chunks are under (uploadChunks' `bucket`); the manifest goes there too
      chunks   every chunk it names, as [{ key, lockedUntilMs }] (for this run's chunks, uploadChunks' keys and
               lockedUntil; for chunks stored by an earlier run, the caller's record), at least one, all under one
