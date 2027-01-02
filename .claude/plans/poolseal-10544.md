@@ -18,20 +18,24 @@ the relay:
   pool mode, exactly as c2c left it (backupsnapshot.js:205-206), so no pool run can reach an unchanged check.
 - **c3b (sketched under "c3b" below, planned in full after c3a merges):** accept `lastSealed` in pool mode and give a
   pool run its UNCHANGED answer, with the stat cache alone written. Small, no relay request, and it can only be
-  tested for real once c3a makes pool manifests (and so pool sealed hashes) exist.
+  tested for real once c3a makes pool manifests (and so pool sealed hashes) exist. Planned in full in
+  poolunch-10544.md.
 
 Reason for this order: c3b's check compares against a pool hash only c3a can produce, and c3a keeps c2c's order
 premise (poolmode-10544.md section 1, the review 8 C3 note: no pool run reaches the unchanged check before c3) true by
 construction: no pool run passes a lastSealed, so the order question c2c raised never arises in c3a.
 
 **d after c3b.** Until c3b merges, a second pool run in a period that already completed one is refused at input
-(`lastSealed` is a string, backupsnapshot.js:206) and falls through, sealing one extra weekly manifest a period. So
+(`lastSealed` is a string, backupsnapshot.js:206; the line was already :217 at c3a2's merge, and c3b removes that
+refusal, poolunch-10544.md section 3) and falls through, sealing one extra weekly manifest a period. So
 slice d's switch-on waits for c3b, and the parent's order of work says so (poolup-10544.md, Order of work d).
 
 Weakest premise of the split (D10): that c3b needs nothing from c3a beyond the hash and the manifest build, so c3a's
 review does not have to see c3b's shape to judge it. If c3b's unchanged check needed a field c3a's answer does not
 carry (the sketch below needs only the pool hash, section 2, and `state.pool.demotedNames`, c2c's), c3a would be
-reopened for it.
+reopened for it. Found in c3b (poolunch-10544.md): it held in its letter (c3b reads no field c3a's answer lacks: the
+hash inputs and `demotedNames`) but not in spirit: c3b MOVES c3a's hash computation earlier (step 3b), a change inside
+c3a's block, reviewed in c3b.
 
 ## PRs (c3a is three PRs, review round 5 W5, owner's call)
 
@@ -179,7 +183,7 @@ carried naming key and reads each chunk at its pool key.
   weekly contentHash (:942-945), which has never needed them, with the member key standing for the member. A different
   bucket is a rotation, which changes the key id.
 - The ok answer carries `sealedHash: poolContentHash(...)`, so withRun (backupstate.js:570) keeps it as the period's
-  `sealed`. In c3a nothing compares against it yet (lastSealed refused); c3b does.
+  `sealed`. In c3a nothing compares against it yet (lastSealed refused); c3b does (step 3b, poolunch-10544.md).
 
 ## 3. Before any manifest request: the re-gate and the charge
 
@@ -1784,6 +1788,8 @@ PR c3a3 (on main after c3a2; gates nothing in c3a):
    plan's commit); yarn test:pre-pr; review loop; merge. Its figures feed slice d's memory gate.
 
 ## c3b, sketched (planned in full after c3a merges)
+Planned in full in poolunch-10544.md; where the two differ, that plan wins (its 'Where the plan and the code disagree';
+the demotion's reason in the sketch's second bullet is restated there, item 4).
 - poolInputProblem stops refusing a string `lastSealed` (the hand-over refusal stays, :205-206).
 - After section 2's manifest and hash and BEFORE section 3 (nothing spent on the manifest yet), in the weekly order
   (:1590-1595): `input.lastSealed === poolHash` AND `state.pool.demotedNames.size === 0` answers the weekly unchanged

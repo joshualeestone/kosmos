@@ -13,12 +13,14 @@ last completed manifest stays the earlier one)"), Order of work c and d (:432-46
 (:530-536). Sibling plan: poolseal-10544.md (c3a), its sections 1, 2, 7, 8 and 9 and its rule "Reaching the phase"
 (:925). c2c's order premise: poolmode-10544.md :46-50.
 
-Every kosmos citation was read at 826deb601f, and the code is byte for byte the same at this branch's HEAD 61370917c6
-(`git diff --stat 826deb601f 61370917c6` names only this plan; re-checked for plan round 5, N1). 826deb601f is rebased onto origin/main fc5b046d91 (c3a3, #12135, merged:
+Every kosmos citation was read at 826deb601f, and the code is byte for byte the same at every later plan commit of this
+branch (they touch only this plan; `git diff --stat 826deb601f 97fafdc65c` names only this file, plan round 6 N1). 826deb601f is rebased onto origin/main fc5b046d91 (c3a3, #12135, merged:
 the memoryAt seams and M2a, M2b and M2c), and was re-read there for plan round 3 (W2). Since the old base 9f529a5027
 c3a3 changed engine/backupsnapshot.js (lines after the takeSnapshot doc move by 4, after step 7's sealOffThread call by
 5, after the `after-manifest-names` seam by 6), engine/backupsnapshot-poolmode2-10544.test.js (M2 appended after C12,
-:1466-1660; nothing before it moved), poolseal-10544.md and poolup-10544.md. The unit test file, backuprun.js,
+:1466-1660; nothing before it moved), engine/backupupload.js and engine/backuppoollist.js (their memoryAt seams, cited
+below at backupupload.js:1261 and backuppoollist.js:85 and read at 826deb601f; plan round 6 N3), poolseal-10544.md and
+poolup-10544.md. The unit test file, backuprun.js,
 backupstate.js, backuppoolwalk.js, backuppooltable.js, backupformat.js and test-support/poolfake-10544.js are byte for
 byte as at 9f529a5027 (`git diff --stat 9f529a5027 826deb601f` names none of them), so their citations stand as read
 in rounds 1 and 2; each cited line in the changed files was read again at 826deb601f. c3b keeps c3a3's seam where M2c
@@ -61,7 +63,8 @@ Why there, and not where the sketch or the code's numbering would put it:
   unchanged answer before it could vouch for a name the run never proved.
 - After step 3: step 3 is a fact about the manifest (it could be a valid pool manifest at all). A tree over the cap
   can never have completed a manifest, so no lastSealed can match it; keeping 3 first means no answer of this run,
-  ok or not, describes a manifest that could not exist.
+  ok or not, describes a manifest that could not exist. Unreachable in production (the JSON budget ends such a walk
+  first), so it is pinned through the test seam `deps.maxPoolPerManifest`: U5 (d) (plan round 6 N4).
 - BEFORE step 4: an unchanged run usually sends no relay request at all (every predicted name PROVED at its lock, the
   pass asks nothing, the walk stores nothing), so no answer names a bucket and `state.pool.bucketPrefix` is only the
   given one (:1050). Step 4 exists because "the manifest goes to the pool chunks' bucket"; an unchanged answer sends no
@@ -176,7 +179,9 @@ c3a's checks that assert a hash value or compare hashes, each re-read at HEAD:
 - C13 (poolmode2 :1134-1136): `ok.sealed === rc.sealedHash`, a comparison of the answer with itself through withRun;
   holds unchanged.
 No other pool test asserts or compares a pool hash value (grep of both pool files for `sealedHash` and
-`poolContentHash`: the lines above, and C1m's lastSealed arm, which this plan removes).
+`poolContentHash`: the lines above, and C1m's lastSealed arm, which this plan removes), except c3a3's M2b (poolmode2
+:1554, :1560), which compares whole answers, `sealedHash` included; its three runs share one `k.ctx`, so it holds
+(plan round 6 N5).
 
 The new behavioural check is U8 (section 8).
 
@@ -459,7 +464,8 @@ unchanged run uses only routes it already answers, and the check is that the man
   (its test is `typeof input.lastSealed === 'string'`, so only the `'a'.repeat(64)` arm ends `input` and goes red; the
   `lastSealed: 5` arm stays green under it, and is there for the no-shape-check rule of section 3, not for this
   mutant); the refusal dropped for a hand-over too (red at that arm's sentence assert, `'pool mode takes no
-  hand-over'`: a later refusal could still end it `input`, but never with that sentence; plan round 5 N6).
+  hand-over'`: a later refusal could still end it `input`, but never with that sentence; plan round 5 N6. Seen at
+  step 8: red one assert earlier, at the arm's `end === 'input'`, since the hand-over run then ends `predict`).
 - **U1 (unit): two pool runs over one tree, the second unchanged, nothing asked.** Tree of three text files. Run 1 on
   a fresh table completes (premise). Run 2 on a second fresh table primed with run 1's stat entries except one file's
   (so the write is observable), given `lastSealed: r1.sealedHash`, with fakeManifest, fakeList, sealMarker, a
@@ -492,12 +498,18 @@ unchanged run uses only routes it already answers, and the check is that the man
   answers unchanged); `statsWritten` missing or hard-coded `false` (`pool` deepEqual); the unchanged answer's
   `bucketPrefix` forced to null (`pool` deepEqual: PFX expected; plan round 5 W1). NOT killed by U1: `statsWritten`
   hard-coded `true`, which U1's expected `true` matches; U2 (c) kills it (W5).
+  Seen at step 8: a check moved past step 7 answers `files: files.length`, which step 7 set to 0, so the literal
+  placement mutants after steps 9, 10 and 11 go red first at the whole-tree premise (`r.files === 3`), not at the assert
+  named. Each was also applied with `files: fileCount` in the moved answer, so the premise passes and the named assert
+  must catch it: after step 9 red at beforeManifest, after 10 and 11 (both forms) red at `manifestAsks` 0 (an ask is
+  counted at step 10, before any setPending), so the setPending spy is the killer only in reading, not in the run;
+  `moveAll` without the exemption goes red first at the whole-tree premise too (`files` moved under `pool`).
 - **U2 (unit): the stat cache on unchanged, the two rules and the catch.** Over U1's primed tree, each arm given the
   matching lastSealed and first asserting end `unchanged` and the whole-tree premise (for (a) and (b) the dropped
   form of "Reaching the check": `r.files`, `r.statEntriesDropped === true`, no `statEntries` key): (a) `entryHook`
   recording every path it is called with into `hooked` and throwing on the second file (c3a C12's mechanism,
   poolmode2 :1421-1426) gives, first, `hooked` deepEqual to the first two files in walk order ("premise: the first
-  file was entered before the second threw", C12's assert at poolmode2 :1424 copied; plan round 5 W2), then
+  file was entered before the second threw", C12's assert at poolmode2 :1425 copied; plan round 5 W2), then
   `statEntriesDropped: true` (premise), and only then a spied setStat called 0 times. The first premise is what makes
   the mutant below killable: dropEntries (:1374) sets the flag and leaves `state.statEntries` as it stands, so with the
   flag ignored setStat is called only if an entry was pushed before the throw; a tree whose walk order put the
@@ -542,7 +554,10 @@ unchanged run uses only routes it already answers, and the check is that the man
   end `unchanged`; the same arm without it still ends `budget` with POOL_ROOM_WHY (CONTROL, asserted in the same
   test). (c) a pool input with `bucket: null` whose fakeStore names no bucket, given the lastSealed: end `unchanged`
   with `pool.bucketPrefix` null; the same arm without lastSealed ends `weekly` with NO_BUCKET_WHY (CONTROL, c3a C16's
-  arm). Mutants: the check after step 5 ((a) and (b) red); after step 4 ((c) red); step 3b's hash computed over `pm`
+  arm). (d) (plan round 6 N4) the three-name tree given the matching lastSealed and `deps.maxPoolPerManifest: 2`: end
+  `weekly` with TOO_MANY_POOL_WHY (step 3 first); CONTROL in the same test, the same run at `maxPoolPerManifest: 3`
+  answers `unchanged`. Mutants: step 3b (the hash and the check) moved above step 3 ((d) red: it answers unchanged);
+  the check after step 5 ((a) and (b) red); after step 4 ((c) red); step 3b's hash computed over `pm`
   after step 6 instead (needs the check after 6: all three red); `&& !pendingDem.length` added to step 3b's condition
   (item 4's rejected design; `pendingDem` is the `let` at :1422, in scope at 3b and still an array there, since step 5
   sets it null at :1632): (a)'s lastSealed arm reaches step 5, the re-gate says no, end `regate`: red (plan round 5
@@ -588,7 +603,8 @@ unchanged run uses only routes it already answers, and the check is that the man
   backuppooltable.js:494; compact writes an evicted entry the same way, :614; the run's `demotedNames` is filled only
   by the run's own pass and walk, so it stays empty). Worst case `budget((v) => ({ objects: v.extendNames.length + 1, bytes:
   2 ** 30 }))` (the one PUT; C20's form, poolmode2 :178). Premises before the run: `b.stored.has(keyOf(N))` false,
-  `(await t2.entry(N)).proved` absent. Assert: end `unchanged`, the whole-tree premise, `sealedHash ===
+  `(await t2.entry(N)).proved` null with at least one seal (applyDemote sets `proved = null`, backuppooltable.js:328,
+  and entry() copies it as null). Assert: end `unchanged`, the whole-tree premise, `sealedHash ===
   r1.sealedHash`, `pool.demoted === 0`; exactly one POOL_HEAD_ROUTE and one GRANT_ROUTE, `puts(b)` grew by exactly one,
   the PUT of `keyOf(N)`; `b.stored.has(keyOf(N))` true and `Date.parse(b.locks.get(keyOf(N))) >= FLOOR()`; N PROVED
   in t2 at that lock; no MANIFEST_ROUTE, no MANIFEST_POOL_ROUTE, `manifestPuts(b)` unchanged.
@@ -661,7 +677,8 @@ In the c3b PR, in `.claude/plans/poolseal-10544.md` (each an added clause, nothi
   lastSealed refused; d after c3b"): left as c3a's record; both are true of c3a, which is what they describe (N4).
 - :904 ("c3b only on a pool unchanged"): made true by section 4 here; no edit.
 - :1786 (the sketch heading): add one line under it: "Planned in full in poolunch-10544.md; where the two differ, that
-  plan wins (its 'Where the plan and the code disagree'; the demotion's reason at :1792 is restated there, item 4)."
+  plan wins (its 'Where the plan and the code disagree'; the demotion's reason in the sketch's second bullet is
+  restated there, item 4)." It names no line number, since the clauses added above it move the sketch's lines.
 - :1845 and :1850 (the review log's round 1 W9 and C2 lines naming c3b): left as the record (N3 of plan round 3;
   `grep -nw c3b .claude/plans/poolseal-10544.md` lists every line this section names, and these two, at 826deb601f).
 In `.claude/plans/poolup-10544.md`: :441-444 (Order of work d) stay true ("d comes after c3b"; "c3b only on a pool
@@ -694,7 +711,7 @@ record; this file says so).
 ## Merge order
 
 c3a3 (#12135) is merged: it is on origin/main at fc5b046d91, and this branch is rebased onto it (read at 826deb601f; the code is byte for byte the same at
-HEAD 61370917c6). c3b
+every later plan commit, which touch only this plan). c3b
 goes second. It keeps c3a3's seams as they are (the `after-manifest-names` seam inside step 12's try, straight after
 setManifestNames, section 4), adds no seam, and changes no M2 check; step 3b sits between steps 3 and 4, so no memoryAt
 point moves relative to the stringify, post, ask, batches or names it reads. c3a3's M2 figures were taken on runs
@@ -727,8 +744,10 @@ both pool files, M2 included.
    (`regate`), and step 8 records that mutant (plan round 5 W3).
    The REASON for the demotion term is restated (plan round 1 W1). The sketch's reason, "the earlier manifest named an
    object the relay did not keep" (poolseal-10544.md :1792), does not hold as a reason: by item 8 a missing object
-   that the walk re-stores leaves the earlier manifest whole, and a demoted name that reaches step 3b was re-stored
-   too (step 2 proves every name in `stored` at its own key and the floor, :1460-1470). The term is kept as P4's
+   that the walk re-stores leaves the earlier manifest whole, and a demoted name that a file of this run names
+   was re-stored too (step 2 proves every name in `stored` at its own key and the floor, :1460-1470). The pass may also
+   demote a predicted name no file of this run ends up naming (a names-test miss); it is not in `stored`, and it still
+   blocks unchanged, which costs one extra seal, the safe direction (plan round 6 N5). The term is kept as P4's
    bookkeeping rule instead: "a pool run's write drops `sealed` whenever a name of the run was demoted for any
    reason" (poolup-10544.md :26-27, and Review 31, :534-535). Slice d's state write obeys that rule, so an unchanged
    answer with a demotion would leave the period with no `sealed` and the next run would seal the same manifest
