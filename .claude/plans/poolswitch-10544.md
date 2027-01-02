@@ -684,6 +684,8 @@ rows from predictFiles, backuppoolpredict.js:28, :44-56):
   - `pass`: `worstUpper`.
   - `names`: `weeklyUpper` and `nUpper`, whatever allProved says. When `allProved` is true, `worstUpper` as well (with
     allProved false it is already true).
+  - any other kind: `{ go: false }`, as for a path not in the view (code round 1 N5: the snapshot emits only the two
+    kinds today, so a kind added later fails closed).
 
   What setting each flag moves (review 16 N1: one rule per flag, since the two per-file parts do not start from the
   same figure):
@@ -1111,6 +1113,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   `period` is admitted and 2c then reads it as unlike the label (both null-period arms red: the observer reads
   true); the tunnel text matched without its route (both
   control arms red); "with no backup_off code" dropped from the 404 rule (both backup_off arms red).
+  PROBE'S OWN otherEpoch ANSWER (code round 1 N4; backuppoolswitch-10544.test.js): `probe()` over a stub whose
+  /extend answer is in epoch 2 answers exactly `{ otherEpoch: true }` and sends no pool-head; the same stub in epoch 1
+  admits (the control). Mutant: otherEpoch answered weekly (red; backuprun treats the two alike, so only this arm sees it).
 - **S4 The probe spends nothing** (backuppoolswitch-10544.test.js; review 17 N4). `probe()` alone, twice, over poolfake
   (through backuprun, run 2 would be paced or refused by the mark, 4.2): each probe's calls hold exactly one /extend
   and one pool-head and no grant route; every probe name is unknown, is 64 hex, and the two differ; the bucket's
@@ -1290,6 +1295,12 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   walk re-extends it, poolfake answers `unknown` again, and the name is already in `demotedOnce` (seeded from the
   pass's demotions), so storeBatch ends `access` ("demoted twice in one run", backuppoolwalk.js:189-196). Red lines:
   pool-head count 2 or more, `pool.end` `access`, `accessFaultSince` set.
+  THE COMPACTION CALL (code round 1 W2): compactSeam logs the options too. In the complete arm above, `evict.indexCap`
+  is the company's cap (`indexCapFor(undefined)`) and `now` is the run's clock. A stub-take complete arm over a
+  ticking clock, run with `planGb: 500` (a cap above the company's, asserted) and without one: `evict.indexCap ===
+  indexCapFor(planGb)`, `deadlineMs` = the clock's last reading at the call + 5 minutes, `now` the run's clock.
+  Mutants: indexCapFor(undefined) in place of the plan's (red); `deadlineMs: Infinity` (red); the deadline from t2d in
+  place of the clock at the call (red).
 - **S8 The fall-through in the same tick.** A stub take: the pool call answers `ok: false, pool: { end: 'weekly',
   fallThrough: true, reason: 'failure', demoted: 0 }, manifestAsks: 2, askedAt: now`; the weekly call answers ok.
   Two take calls in one runBackup; the second has no `pool`; inside it the state on disk has the pool run's 2 requests
@@ -1385,7 +1396,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   call and its `null` answer, and the seeded block read back before the run has bucket null. Mutants, one per read of
   the pool object, each a single change over otherwise guarded code, and each red the same way (snapshotStep throws:
   one take call, no backup): `answer.pool.end` read unguarded; `answer.pool.bucketPrefix` read unguarded in the
-  bucket rule; `answer.pool.demoted` read unguarded in the demoted rule.
+  bucket rule; `answer.pool.demoted` read unguarded in the demoted rule. A SEEDED BUCKET (code round 1 W1): the rotate
+  and moved-bucket rows also run over `bucket: 'X'` (premise: read back 'X', and the key rotated), and the bucket is
+  null after. Mutant: rotate keeping the bucket (red here and in S11).
 - **S10 The bucket rules.** Every stub answer built by `poolAnswer` as S9's are (review 6 N3). A complete answer with prefix 'P' over a null block bucket sets 'P'; an unchanged answer
   with a null prefix over block 'X' keeps 'X' and keeps `sealed`; a complete answer with prefix 'X' over 'X' changes
   nothing. FALL-THROUGH ARMS (review 1 W3): a `choice`, a `budget` and an `abandon` ending, each with prefix 'B' over
@@ -1402,7 +1415,8 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   (S9's round trip) `rotationOwed` is null; one of exactly 1,024 characters is copied and reads back as written.
   Premise: the two prefixes' lengths are 1,025 and 1,024 (asserted). Mutants: the block's bucket copied from the answer unconditionally (the null arm red); the bucket recorded
   only on complete (the three fall-through arms red); no length test (the 1,025 arm red: rotationOwed true after the
-  read, the bucket null).
+  read, the bucket null). PRECHECK (code round 1 N1): a precheck answer with `bucketPrefix: 'P'` over a null bucket sets
+  'P' (4.7: precheck included). Mutant: the rule skipped on precheck (red).
 - **S11 The readings at 2d.** Each reading prepared on disk: FRESH and STRAY and MOVED start a table (the file exists
   before tableKeyId is written: a wrapped startTable reads the state file and finds the OLD tableKeyId); ADOPT sets
   tableKeyId and loads; MATCH loads (the table handed to the take answers `peek` of a name the prepared file holds, and the file's bytes are unchanged before the take); MISSING, MISMATCH and rotationOwed rotate in one write (new naming key, runStarted
@@ -1468,7 +1482,10 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   (asserted), and the arm rotated (the naming key in the state file changed). Mutants: rotationOwed ignored (red); a
   table started before the rotation (MISSING arm: a file appears, red); today's take run on the `p` and block read
   before 2d (the after-rotation arm red on all three assertions); MATCH calling startTable in place of loadTable, or no call (the MATCH arm red: the prepared name is not in the take's table, or no table is passed); 2d's rotation writing its own field list in place of
-  `rotate` (no breaker; both 7-period arms red, the 8-period arms stay green).
+  `rotate` (no breaker; both 7-period arms red, the 8-period arms stay green). Code round 1: the MISSING, MISMATCH and
+  rotationOwed arms seed `bucket: 'X'` (premise: read back) and assert the bucket null after the rotation (W1). ADOPT
+  with an io load: the failure write keeps the tableKeyId written before the load, with runStarted null and the label
+  failed (N3; mutant: fail() built from the block as read, red).
 - **S12 Throws never cost the backup.** Each arm throws in BACKUPRUN'S OWN code (review 1 W8). A gate closure that
   throws is caught inside takeSnapshot (raceHook, ending `gate`) and never reaches d's catch, and a null marks field
   reads as no records, so neither is an arm here: the first is S9's `gate` row. The arms:
@@ -1508,7 +1525,12 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   Premise: the wrapper answered left out (its log), and the stub take's log holds the inputs. Mutants: poolLeftOut
   ignored (both arms red: a probe in the seam arm, a poolNamingKey in both); the drop gated on `poolRunOn(deps)` in
   place of `poolOn(deps)` (the gate-closed arm red: a poolNamingKey is passed); the drop kept per pass only, with no
-  run-level flag (the granted-week arm red).
+  run-level flag (the granted-week arm red). A POOL WRITE LEFT OUT (d1-7, code round 1 W3): `wrapWrites`' picker sees
+  the state, and two arms with the seam on answer `poolLeftOut` on one write only: the run-mark write (writeKeep), and
+  the fall-through's ending write (writeClear; premise: the pool take ran with the key, and the picked write cleared
+  the run mark with the label failed). The fallback answers a newPeriod with a grantedPeriod, so each arm has two
+  takes after it; premise: exactly one write left out. Neither take gets a poolNamingKey. Mutants: writeKeep ignoring
+  poolLeftOut (red); writeClear ignoring it (red).
 - **S14 The gate arithmetic** (backuppoolswitch-10544.test.js). An all-proved tree whose known cost is 70 percent of
   the byte remaining is admitted; the same tree unpredicted is not (parent :481-482). Boundary arms, each at the exact
   figure where one more object or byte refuses: 8 manifest bounds in both worstCase and weeklyCost; the replay x 2;
@@ -1547,7 +1569,10 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   B1 arm and its boundary arm red); 4 bounds in place of 8
   (both boundary arms red); no replay double (red); extendNames counted twice (red); weeklyCost unchanged at a re-gate
   (the allProved-false arm and the end-to-end arm red); M_pool or M_weekly not re-derived after a names demotion (the rise arms red by
-  the M term); the pass-then-names dedupe dropped (that arm red).
+  the M term); the pass-then-names dedupe dropped (that arm red). Code round 1: a demotion of another kind answers
+  `{ go: false }`, with pass and names on the same rig as the control (N5; mutant: the kind ignored, red); a `names`
+  demotion of a row whose sealedBytes exceed its UPPER moves weeklyCost by the manifest bound's rise only, never down
+  (N2, the `max(0, UPPER - KNOWN)` floor; mutant: the weekly part set to UPPER, red).
 - **S15 A go-false gate is choice.** The real takeSnapshot (S7's wrapper) and the REAL gate from `gateFor`, driven to
   go false by a probe `remaining` too small for the tree (poolfake's `extendRemaining` option, poolfake-10544.js:191), with `deps.poolGateFor`
   wrapping the real factory only to count calls (review 1 W6). THE FALLBACK IS A STUB (review 2 W7): poolfake's grant
