@@ -1219,6 +1219,21 @@ test('c3a C1 the pool hash: tagged apart from the weekly hash even on one key id
   assert.notEqual(snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), weekly);
   assert.equal(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, id, m), 'stable over two calls');
   assert.notEqual(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), 'the pool key id is covered');
+  // Section 2 (D1): every part of the manifest the hash names is covered, one at a time (code round 4 W1). c3b's
+  // unchanged check reads this hash, so a part left out would call changed work unchanged.
+  const h0 = snap.poolContentHash(ctx, pk, id, m);
+  const variants = [
+    ['files[0].chunks', ctx, pk, Object.assign({}, m, { files: [Object.assign({}, m.files[0], { chunks: ['d'.repeat(64)] })] })],
+    ['redacted', ctx, pk, Object.assign({}, m, { redacted: [{ path: 'a/x.txt', kinds: [{ kind: 'github_token', count: 1 }] }] })],
+    ['skipped', ctx, pk, Object.assign({}, m, { skipped: [{ path: 'a/y.txt', why: 'skipped' }] })],
+    ['skippedNotListed', ctx, pk, Object.assign({}, m, { skippedNotListed: 1 })],
+    ['the epoch', { epoch: '2' }, pk, m],
+    ['the member key', ctx, Buffer.alloc(32, 8), m],
+  ];
+  for (const [label, c, k, mm] of variants) {
+    assert.ok(!(mm === m && c === ctx && k === pk), `${label}: premise, the variant changes one input`);
+    assert.notEqual(snap.poolContentHash(c, k, id, mm), h0, `${label} is covered`);
+  }
 });
 const WEEKLY_VECTOR = '01217045f57a9ec227f81803f9f6de611b73a20656fe4ca2a674c3f0511e0574';   // contentHash at origin/main over the same inputs (computed from main's source)
 
