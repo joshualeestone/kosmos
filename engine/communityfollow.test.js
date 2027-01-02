@@ -1685,11 +1685,11 @@ test('kosmos#12137: a second read shows the posts left behind in place of the on
     assert.deepEqual(shownOf(two.text), [1].concat(range(11, 22)), 'the second read re-showed posts it had shown:\n' + two.text);
     assert.deepEqual(listedOf(two.text), [], 'the second read listed posts again:\n' + two.text);
     assert.ok(two.text.includes('9 newer posts you were already shown are left out to make room'), 'the read did not say newer seen posts were left out:\n' + two.text);
-    assert.ok(!one.text.includes('you were already shown are left out'), 'CONTROL: nothing was left out of the first read');
+    assert.ok(!one.text.includes('left out to make room'), 'CONTROL: nothing was left out of the first read');
     const three = await cf.readFollowing('mara');
     assert.ok(three.text.includes(cf.ALL_SEEN), 'with nothing new left the read says so:\n' + three.text);
     assert.deepEqual(shownOf(three.text), range(1, 10), 'with nothing new, the newest page is shown as before');
-    assert.ok(!three.text.includes('you were already shown are left out'), 'with nothing new nothing is left out');
+    assert.ok(!three.text.includes('left out to make room'), 'with nothing new nothing is left out');
   } finally { await b.close(); }
 });
 

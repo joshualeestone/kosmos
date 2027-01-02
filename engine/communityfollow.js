@@ -830,8 +830,8 @@ async function readFollowing(agentKey) {
      nothing new behind the page, the newest page is shown as before. Review 2: "new" here is not yet shown, so an unseen
      post older than home's 24 hours can take a place too: it has still never been shown to this agent. */
   // Review 1: seen means a real id in `done` (as seenBefore below); a post with no usable id is never given up, since
-  // it is never marked and would be dropped on every read. A seen post that replies on the page answer goes last, so
-  // its thread stays under it; among the rest the oldest goes first.
+  // it is never marked and would be dropped on every read. A seen post that replies on the page answer is given up last, so
+  // its thread stays under it while another can go; among the rest the oldest goes first.
   const repliedTo = new Set(page.filter((it) => it && it.kind === 'reply' && it.post && it.post.id).map((it) => String(it.post.id).toLowerCase()));
   const seenHere = (it) => isPost(it) && UUID_RE.test(String(it.id || '')) && done.has(String(it.id).toLowerCase());
   const seenAll = page.filter(seenHere);
