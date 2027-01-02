@@ -248,6 +248,9 @@ test('C6 (c): a worst case one short of the forced pass ends budget with STALE_C
 
 const OTHER = '127.0.0.1:1/bucket/';
 const SAID = 'the extend pass: a sentence of its own';
+/* Stale once by the relay answer alone (the harness's own stale rule clears only after a real /extend, which a stub skips). */
+const staleOnce = (ks) => { const seen = new Map(); return (n, body, k) => { if (!ks.includes(k)) return null; seen.set(k, (seen.get(k) || 0) + 1); return seen.get(k) === 1 ? STALE() : null; }; };
+
 /* (d) and its sub-arms: a stub pass, so the fake relay is never reached for /extend. */
 async function stubArm(answerOf) {
   const h = await harness({ stale: new Set([2]) });
@@ -294,9 +297,7 @@ test('C6 (d\'\'\'): a failing pass ending access hands on its code, its sentence
 });
 
 test('C6 (d4): an ok forced pass answering remaining: null adopts no figure and the list completes', async () => {
-  // Stale once, by the relay answer alone: the harness's own stale rule clears only after a real /extend, which a stub skips.
-  let batch2 = 0;
-  const h = await harness({ poolAnswer: (n, body, k) => (k === 2 && ++batch2 === 1 ? STALE() : null) });
+  const h = await harness({ poolAnswer: staleOnce([2]) });
   let stubCalls = 0;
   try {
     const r = await h.send({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return { ok: true, asked: predicted.slice(), demoted: [], remaining: null }; } });
@@ -386,6 +387,62 @@ test('C6 (g2): the figure is adopted with lastAt the charge AFTER the second cha
 /* ---- C8: list outcomes ---- */
 
 const TUNNEL = `the connector does not sign POST "${up.MANIFEST_POOL_ROUTE}"`;
+test('C6 (h): the list\'s own weekly ends: names poolBatchesOf refuses (no request), and a pass that throws (resolves, never rejects)', async () => {
+  const h = await harness({ stale: new Set([2]) });
+  try {
+    let asked = 0;
+    const r = await pl.sendPoolList({ macRequest: async () => { asked++; throw new Error('not to be asked'); } }, h.t, { manifestKey: MKEY, names: [pname(0), pname(0)] }, ctx, h.run, h.fig);
+    assert.equal(asked, 0, 'premise: no /manifest-pool request for names poolBatchesOf refuses');
+    assert.equal(r.ok, false);
+    assert.equal(r.end, 'weekly', r.because);
+    assert.deepEqual(r.demoted, []);
+  } finally { await h.close(); }
+  const h2 = await harness({ stale: new Set([2]) });
+  try {
+    let stubCalls = 0;
+    const p = h2.send({ poolExtendPass: async () => { stubCalls++; throw new Error('the pass threw'); } });
+    await assert.doesNotReject(p);
+    const r = await p;
+    assert.equal(stubCalls, 1, 'premise: the throwing pass was reached');
+    assert.equal(r.ok, false);
+    assert.equal(r.end, 'weekly', r.because);
+    assert.match(r.because, /the pass threw/);
+  } finally { await h2.close(); }
+});
+
+test('C6 (i): a pass end outside the pass ends (abandon), or no answer, reads as weekly', async () => {
+  const r = await stubArm((asked) => ({ ok: false, end: 'abandon', because: SAID, asked, demoted: [] }));
+  assert.equal(r.end, 'weekly', r.because);
+  const r2 = await stubArm(() => null);
+  assert.equal(r2.end, 'weekly');
+  assert.equal(r2.because, 'the stale extend gave no answer');
+});
+
+test('C6 (j): a pass that asked nothing adopts no figure, so a small figure on it does not stop the next batch\'s pass', async () => {
+  const h = await harness({ poolAnswer: staleOnce([1, 2]) });
+  try {
+    let stubCalls = 0;
+    const r = await h.send({ poolExtendPass: async (deps, table, predicted) => {
+      stubCalls++;
+      return stubCalls === 1 ? { ok: true, asked: [], demoted: [], remaining: { objects: 1, bytes: 1 } } : { ok: true, asked: predicted.slice(), demoted: [], remaining: null };
+    } });
+    assert.equal(stubCalls, 2, 'batch 2 still got its pass, judged on the figure it started with');
+    assert.equal(r.ok, true, r.because);
+    assert.equal(r.complete, true);
+  } finally { await h.close(); }
+});
+
+test('C6 (k): the second charge for a replayed pass is never more than the names it asked (100 asked, 900 replayed: 200)', async () => {
+  const h = await harness({ poolAnswer: staleOnce([2]) });
+  try {
+    let stubCalls = 0;
+    const r = await h.send({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return { ok: true, asked: predicted.slice(0, 100), replayed: predicted.slice(), demoted: [], remaining: null }; } });
+    assert.equal(stubCalls, 1, 'premise: the stub pass was called once');
+    assert.equal(r.ok, true, r.because);
+    assert.equal(h.run.charge.objects, 200);
+  } finally { await h.close(); }
+});
+
 test('C8: each row of the list classifier, through the real askManifestPool and askSigned', async () => {
   const arms = [
     ['backup_pool_budget', () => refusal(400, 'backup_pool_budget'), 'abandon', 'backup_pool_budget'],
