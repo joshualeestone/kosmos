@@ -80,7 +80,10 @@ c3a1 unit arm added beside it, and the split has cost a second review of that mo
     review round 7 W1) and its last paragraph (the `finally` that clears the pending record), 7, 8's cut
     list (the releases; NOT M2 and not the memoryAt seams), 9, 10's c3a2 lines; the migration.
   - Files: engine/backupsnapshot.js (poolContentHash, the phase, poolAnswer, POOL_TOP_KEYS, POOL_TABLE_METHODS' four
-    new names (section 7), poolContentHash and contentHash exported for C1, the doc comment),
+    new names (section 7), poolContentHash and contentHash exported for C1, the doc comment: noManifest removed, and its
+    "worstCase bounds everything this run may charge" sentence, :880, qualified: a replayed /extend of the forced stale
+    pass is charged again after the pass, so pool.charge.objects may pass worstCase.objects by at most one batch;
+    review round 15 W2),
     test-support/poolfake-10544.js (MANIFEST_ROUTE, MANIFEST_POOL_ROUTE, `manifestLockMs`, the bucket's manifest
     counter, `manifestBucket` and `manifestEpoch` on MANIFEST_ROUTE only, `staleOnce` on MANIFEST_POOL_ROUTE; review
     round 7 W2), engine/backupsnapshot-poolmode-10544.test.js, engine/backupsnapshot-poolmode2-10544.test.js,
@@ -113,7 +116,10 @@ carried naming key and reads each chunk at its pool key.
   `poolFlush` (:1541-1545), the estimate backstop (:1549), the skipped chunks loop (:1551-1560), `nothing` (:1561,
   judged on `stored`) and the period check (:1566-1572). c3a replaces ONLY that ending. Everything before it keeps its
   order and its ends. `noManifest` is removed from the end list (c2c section 2) and from takeSnapshot's doc comment
-  (:893-894).
+  (:893-894), and that comment's "worstCase bounds everything this run may charge, what it has already charged
+  included" (:880) gains: a replayed /extend of the forced stale pass is charged again after the pass, so
+  pool.charge.objects may pass worstCase.objects by at most one batch (section 6, "Charged as the pass is"; review
+  round 15 W2).
 - The pool manifest phase runs in this order (each step names its section below; this list is the order, and the
   sections only explain each step):
   1. release what the phase no longer needs (section 8: `prows` and `vrows`; `items` and `queued` are already empty
@@ -265,7 +271,7 @@ carried naming key and reads each chunk at its pool key.
   at most twice (one counted ask, two deliveries, section 3 above), so the relay's manifest spend is at most `2 x 4 x
   size = 8 x size`, and the Mac's charge (one `size` per ask plus one per replay) is never below it. The check makes
   `charge.bytes + 8 x size <= worstCase.bytes` before the first ask, so after every end the charge the relay may hold is
-  at most worstCase.bytes, and the gate's roomLeft (R + A >= weeklyCost + worstCase, nothing spent past the worst
+  at most worstCase.bytes (given the walk's charge, fourth premise below), and the gate's roomLeft (R + A >= weeklyCost + worstCase, nothing spent past the worst
   case) leaves the weekly fallback its room on EVERY end, with or without a later pool check. The manifest's objects
   are unaffected (a manifest charges no object, above); the OBJECTS of the list's forced stale pass are another
   matter, and a replayed /extend there is charged twice in the same way (section 6, "Charged as the pass is"; review
@@ -296,12 +302,14 @@ carried naming key and reads each chunk at its pool key.
   where the Mac recorded one. Fourth premise (review round 14 W1): that the walk's replayed chunk requests fit the
   pool worst case. The relay charges /extend `known.len()` objects per delivery behind a once-only nonce
   (backup.rs:1725-1800 at ba024b3fe6, `verify_mac_request_once` at :1733, then `take_quota(..., known.len(), ...)` at :1791), and
-  the pool grant the same way (`grant`, :1464, once-only at :1471-1474, take_quota at :1538), while askSigned re-signs once on `replayed` under one count; so a replayed
+  the pool grant the same way but in objects AND bytes (`grant`, :1464, once-only at :1471-1474, `take_quota(&state, &org, &account,
+  &period, n as i64, sizes().sum::<i64>(), end - now)` at :1538-1545; review round 15 W1), while askSigned re-signs once on `replayed` under one count; so a replayed
   /extend or pool grant in the WALK (the walk's pass, backupsnapshot.js:1216-1221, charges `short.length` once;
-  storeBatch charges each grant once) can cost the relay two where the Mac charged one, and on an end with no later
+  storeBatch charges each grant's objects and bytes once, refunded at backuppoolwalk.js:155) can cost the relay two where the Mac charged one,
+  a replayed grant twice its BYTES as well as its objects, and on an end with no later
   pool check the weekly fallback can be short by that much. That exposure is the walk's as merged in c1 and c2, the
   same before and after c3a, which does not change it: c3a charges twice only what it ADDS (the manifest bytes, D3,
-  and the forced stale pass, section 6). Slice d's worst case reserves for replayed extend and grant objects ("Not
+  and the forced stale pass, section 6). Slice d's worst case reserves for replayed extend objects, and replayed grant objects and bytes ("Not
   in this slice").
 - The seal happens before the charge check because the check needs the sealed size; the seal spends nothing. The
   check then comes before beforeManifest (section 1 step 8 before step 9), so a budget end writes no reservation.
@@ -475,9 +483,12 @@ carried naming key and reads each chunk at its pool key.
     (backuppoolextend.js:152) gains `replayed: []`, and every /extend request whose success answer carries `replayed:
     true` (askSigned's new field, section 3), or whose refusal's out carries `reached: true`, pushes its names there
     (beside `done.asked`, :186 and :190; a refusal with `reached` is already pushed to `asked` by the `o.reached` test).
-    sendPoolList, after the give-back and before the read order below, from every answer ok or not, adds
-    `Math.min(xr.replayed.length, asked)` to `run.charge.objects` (0 when `xr.replayed` is not an array, as from a
-    stub `poolExtendPass` that names none), so a full `remaining` adopted at read order step 5 has its lastAt taken
+    The give-back reads `const asked = xr && Array.isArray(xr.asked) ? Math.min(xr.asked.length, batch.length) :
+    batch.length` (as backupsnapshot.js:1220; the forced pass sends only PROVED names, so asked can be below
+    batch.length; review round 15 N1) and gives back `batch.length - asked`.
+    sendPoolList, after the give-back and before the read order below, from every answer ok or not, when
+    `xr && Array.isArray(xr.replayed)`, adds `Math.min(xr.replayed.length, asked)` to `run.charge.objects` (nothing
+    otherwise, as from a stub `poolExtendPass` that names none), so a full `remaining` adopted at read order step 5 has its lastAt taken
     AFTER that charge. The charge and roomLeft tests before the pass are unchanged (`+ batch.length`, one object a
     name): a replay is known only after the pass, and it is charged then, so the Mac's charge never under-states the
     relay's for anything c3a adds. The charge may then pass `run.worstCase.objects`; a later batch's forced pass ends
@@ -487,7 +498,11 @@ carried naming key and reads each chunk at its pool key.
     pass (backupsnapshot.js:1218) ignores the new field (D3's fourth premise). No test compares an extendPass answer
     whole (grep of deepEqual in backuppoolextend-10544.test.js: each names a field), so the new key reddens none.
     Rejected: doubling the pre-pass charge test to `+ 2 * batch.length`, which would change the arithmetic of every
-    existing forced-pass arm and end runs that no replay touches. Its `demoted` names go
+    existing forced-pass arm and end runs that no replay touches. D3 rejected "record it for d" because it left a
+    real 429 on the fallback; here that argument is met only in part, and this is D7's weakest premise (review round
+    15 N4): the excess past the worst case is bounded by one batch per forced pass, it matters only on an end after
+    one (a later batch's pass ends `budget` on its own charge test), and on such an end the fallback's room rests on
+    slice d's worst case reserving for replays. Its `demoted` names go
     into sendPoolList's failing answer's `demoted` whatever branch decides (c2c section 2: every extend answer counts;
     the walk joins them at :1224-1226, ahead of its end tests). sendPoolList has no `state` (its parameters, section
     5), so the join into `state.pool.demotedNames` is the caller's, before it reads the end (below, "The caller's
@@ -819,7 +834,7 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
   listed name for the stale re-extend" (poolup-10544.md:287-288), and each file's upload objects once (its upper bound). A replayed /extend or
   pool grant can cost the relay two (D3's fourth premise, review round 14 W1). The call: c3a charges a replayed
   FORCED pass twice (section 6), so the Mac's charge records it, but leaves the parent's reserve as written, since c3a
-  has no production caller; slice d's worst case reserves for replayed extend and grant objects and edits 2e with the
+  has no production caller; slice d's worst case reserves for replayed extend objects, and replayed grant objects and bytes, and edits 2e with the
   gate ("Not in this slice"; the parent's order of work d points here).
 
 ## Not in this slice
@@ -834,8 +849,8 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
   weeklyCost reserves 8 manifest bounds rather than 4, since the relay charges the fallback's own replayed asks twice
   as well (today's exposure, unchanged by the pool; section 3, D3's third premise, review round 11 W1); the manifest
   COUNTER's undercount under replays, beside MANIFEST_RESERVE (backuprun.js:325; the same premise, review round 11
-  N4); the pool worst case reserves for replayed extend and grant objects (a replayed /extend or pool grant can cost
-  the relay twice its objects: the walk's, merged before c3a and unchanged by it, and the forced stale pass's, which
+  N4); the pool worst case reserves for replayed extend objects, and replayed grant objects and bytes (a replayed /extend or pool grant can cost
+  the relay twice its objects, a grant twice its bytes too, backup.rs:1538-1545, review round 15 W1: the walk's, merged before c3a and unchanged by it, and the forced stale pass's, which
   c3a charges twice; D3's fourth premise, section 6, review round 14 W1); the fall-through run; the probe; the fill;
   the table load; any production caller. And the memory gate itself (section 8), judged at the walk's end on
   500,000 x 3 and at the manifest phase peak at the just-fits tree of each shape (the higher peak, heap used plus
@@ -1072,8 +1087,9 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   dropping `force` sends no /extend in the main arm, so the fake answers stale again and the list ends abandon, red.
   Arm (g), a replayed forced /extend (review round 14 W1, owner's call; section 6, "Charged as the pass is"): the
   main arm's numbers and stale set, but the test's macRequest answers the FIRST delivery of each /extend with the
-  replayed refusal `{ ok: false, because: 'replayed', refusal: { status: 400, code: 'replayed' } }` (the shape of
-  backupupload-extend-10544.test.js:206) without handing it on, and hands each re-signed delivery to the coordinator.
+  replayed refusal `{ ok: false, because: 'replayed', refusal: { status: 401, code: 'replayed' } }` (the relay's
+  answer, `ApiError::unauthorized(REPLAYED_SENTENCE)` in auth.rs `verify_mac_request_once` at ba024b3fe6, :161; the
+  shape of backuppoolextend-10544.test.js:159; askSigned keys on the code alone, backupupload.js:1053; review round 15 N3) without handing it on, and hands each re-signed delivery to the coordinator.
   The fake's rule counts only the deliveries handed on. Premise after the run: the test's macRequest saw four /extend
   deliveries, two refused `replayed`, and the coordinator saw exactly two /extend calls (500 and 400 names) with zero
   `unknown`. Its numbers: the charge test `0 + 900 <= 1000` and roomLeft are the main arm's (they run before the
@@ -1085,8 +1101,24 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   success's names, 900, red. Arm (g'), a replay whose retry is lost: the first /extend's first delivery refused
   `replayed`, its re-signed delivery answered `{ ok: false, because: <a sentence>, refusal: { status: 503 } }`: the
   pass ends `weekly` (endOf's 5xx, backuppoolextend.js:136) with asked 500 (status set) and replayed 500 (`reached`),
-  so the charge is `0 + 900 - 400 + 500 = 1000` and sendPoolList answers end `weekly`. CONTROL: the same 503 with no
-  replay first gives `500`. Mutant: extendPass pushing `replayed` only on a success, 500, red on (g').
+  so the charge is `0 + 900 - 400 + 500 = 1000` and sendPoolList answers end `weekly`. Premises (Reaching the phase;
+  review round 15 CONVENTION): the test's macRequest saw /manifest-pool for batch 2 and exactly two /extend deliveries,
+  and the coordinator saw zero /extend calls. CONTROL: the same 503 with no replay first gives `500`, with exactly
+  one /extend delivery at the test's macRequest. Mutant: extendPass pushing `replayed` only on a success, 500, red on (g').
+  Arm (g2), the lastAt after the second charge (review round 15 W3, the reviewer's arm, figures redone): (f)'s
+  shape with batches 1 AND 2 stale and the FIRST delivery of every /extend refused replayed as in (g),
+  `run.worstCase.objects` 3000, `extendRemaining: { objects: 1500, bytes: 2 ** 45 }`, the ample fig. Batch 1: charge
+  test `0 + 900 <= 3000`, pass; roomLeft `100000 - (0 - 0) >= 10 + max(0, 3000 - 0)`, 100000 >= 3010, pass;
+  batchFits between its two /extend calls `1500 - 400 >= 10`, pass; after the pass asked 900 and replayed 900, so the
+  charge is `900 + 900 = 1800`, and step 5 adopts `{ objects: 1500, bytes: 2 ** 45 }` with lastAt `{ objects: 1800,
+  bytes: 0 }`. Batch 2: charge test `1800 + 900 <= 3000`, 2700, pass; roomLeft `1500 - (1800 - 1800) >= 10 + max(0,
+  3000 - 1800)`, 1500 >= 1210, pass (bytes `2 ** 45 >= 1000 + 2 ** 30`, pass); its pass charges `1800 + 900 + 900 =
+  3600` (past worstCase.objects by one batch, section 6); batch 2 is resent and the list completes. Asserts `{ ok:
+  true, complete: true }` and `run.charge.objects === 3600`. Premises (Reaching the phase): the test's macRequest saw
+  /manifest-pool for both batches and their resends and eight /extend deliveries, four refused replayed; the
+  coordinator saw exactly four /extend calls. Mutant: lastAt taken BEFORE the second charge (900): batch 2's roomLeft
+  is `1500 - (1800 - 900) = 600 < 1210`, end `budget` with STALE_ROOM_WHY and zero /extend for batch 2, red. (Arm (g)
+  cannot see this mutant: its list completes either way, 1800; (g') ends before step 5.)
 - C6b (c3a2, through takeSnapshot in backupsnapshot-poolmode2-10544.test.js, with poolfake's MANIFEST_POOL_ROUTE
   answering batch 2 backup_pool_stale once by C6's rule through its `staleOnce: 2` option (step 4; review round 7 W2);
   review round 5 N6) Stale, the run's view: a primed table
@@ -1653,8 +1685,10 @@ PR c3a1:
 1. backuppooltable setPending by slice (C15); backuppoolextend `force` (C7), STATE_CODES exported, and `calleeEnd` and
    `POOL_PASS_ENDS` moved in from backupsnapshot (which imports them, no behaviour change); backupupload
    askManifestPool's `badAnswer` marker (C8's marker arms), askSigned's `replayed` on a success answer and
-   `reached` on a parse-refused one (round 10 W1), and uploadManifest's `onManifestReplay` call (CR).
-2. backuppoollist.js: sendPoolList, listEnd, the stale rule (unit tests of C4, C6, C8 against a fake macRequest that
+   `reached` on a parse-refused one (round 10 W1), uploadManifest's `onManifestReplay` call (CR), and extendPass's
+   `replayed` (section 6; review round 15 N2).
+2. backuppoollist.js: sendPoolList (with the forced pass's second charge for `xr.replayed`, section 6), listEnd, the
+   stale rule (unit tests of C4, C6, C8 against a fake macRequest that
    answers /manifest-pool itself and hands /extend to poolfake's coordinator).
 3. Reachability (section 10, c3a1 lines: sendPoolList's temporary excuse, poolBatchesOf's and askManifestPool's off);
    yarn test:pre-pr; review loop; merge.
@@ -2115,3 +2149,13 @@ Round 14 (sonnet, whole plan): 0 B, 1 W, 0 C, 3 N
 - N2 fixed: C29's title (poolmode2 :596) is renamed with C20's and C3's ("passes the walk to the manifest charge").
 - N3 fixed: c3a1's Sections line names section 3's replay changes (askSigned, uploadManifest's onManifestReplay call)
   and section 6's extendPass `replayed`.
+
+Round 15 (opus): 0 B, 3 W, 1 C, 4 N
+- W1 fixed: the relay's pool grant charges objects AND bytes per delivery (backup.rs:1538-1545 at ba024b3fe6), so a replayed walk grant can cost twice its bytes; D3's fourth premise, d's list, the disagree bullet and the parent line now say "replayed extend objects, and replayed grant objects and bytes", and D3's bound reads "(given the walk's charge, fourth premise below)".
+- W2 fixed: c3a2's doc comment item (PRs and section 1) qualifies :880's "worstCase bounds everything": a replayed forced /extend is charged again after the pass, so pool.charge.objects may pass worstCase.objects by at most one batch.
+- W3 fixed: C6 arm (g2), batches 1 and 2 stale and every first /extend replayed, worstCase 3000, remaining 1500: batch 2's roomLeft 1500 >= 1210 passes only with lastAt 1800; the mutant (lastAt 900) gives 600 < 1210, budget, red. Figures redone and confirmed; the run's final charge 3600 added.
+- C fixed: arm (g') asserts /manifest-pool for batch 2, exactly two /extend deliveries at the test's macRequest and zero /extend calls at the coordinator; its control asserts one delivery.
+- N1 fixed: sendPoolList's `asked` is defined as backupsnapshot.js:1220 does (clamped to batch.length), and the second charge is guarded on `xr && Array.isArray(xr.replayed)`.
+- N2 fixed: Order of work steps 1 and 2 name extendPass's `replayed` and sendPoolList's second charge.
+- N3 fixed: arm (g)'s replayed refusal is 401, the relay's (auth.rs verify_mac_request_once, :161), as backuppoolextend-10544.test.js:159.
+- N4 fixed: section 6's rejected alternative says why D3's argument is only partly met and names it D7's weakest premise (one batch per forced pass, only on an end after one, the fallback's room resting on d).
