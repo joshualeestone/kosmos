@@ -1545,17 +1545,22 @@ test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, betw
   // above / below: the trimmed lines straight above (nearest first) and straight below must start so; after: a line
   // that must occur once, somewhere above the site.
   const sites = [
-    { f: 'backupsnapshot.js', site: "opts.memoryAt('after-stringify')", above: ['try { json = JSON.stringify(manifest, sealable); }'] },
-    { f: 'backupsnapshot.js', site: "opts.memoryAt('after-post')", above: ['json = null;', 'w.postMessage('] },
-    { f: 'backupupload.js', site: "deps.memoryAt('upload-before-ask')", below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
-    { f: 'backuppoollist.js', site: "deps.memoryAt('after-batches')", above: ['const batches = up.poolBatchesOf(names);'] },
-    { f: 'backupsnapshot.js', site: "deps.memoryAt('after-manifest-names')", above: ['table.setManifestNames(poolList);'] },
+    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-stringify', above: ['try { json = JSON.stringify(manifest, sealable); }'] },
+    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-post', above: ['json = null;', 'w.postMessage('] },
+    { f: 'backupupload.js', recv: 'deps', point: 'upload-before-ask', below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
+    { f: 'backuppoollist.js', recv: 'deps', point: 'after-batches', above: ['const batches = up.poolBatchesOf(names);'] },
+    { f: 'backupsnapshot.js', recv: 'deps', point: 'after-manifest-names', above: ['table.setManifestNames(poolList);'] },
   ];
   for (const s of sites) {
+    s.site = `${s.recv}.memoryAt('${s.point}')`;
     const lines = linesOf(s.f);
     const at = once(s.f, lines, s.site);
     const what = `${s.f} ${s.site}`;
-    assert.ok(lines[at].startsWith('if (typeof '), `${what}: a call line, not a comment ("${lines[at]}")`);
+    // Code round 3 W1: the whole trimmed line must be the one canonical synchronous call (an end-of-line comment
+    // allowed), so a deferred call (setImmediate, queueMicrotask, a .then) or the call text held in a string fails here,
+    // and M2a's "once each" then reds a second call placed anywhere else, however it is spelled.
+    const canon = new RegExp(`^if \\(typeof ${s.recv}\\.memoryAt === 'function'\\) \\{ try \\{ ${s.recv}\\.memoryAt\\('${s.point}'\\); \\} catch \\{ /\\* a reading never stops the run \\*/ \\} \\}( +// .*)?$`);
+    assert.ok(canon.test(lines[at]), `${what}: the canonical synchronous call line ("${lines[at]}")`);
     (s.above || []).forEach((a, k) => {
       const got = at - 1 - k >= 0 ? lines[at - 1 - k] : '';
       assert.ok(got.startsWith(a), `${what}: line ${k + 1} above starts "${a}" (found "${got}")`);
