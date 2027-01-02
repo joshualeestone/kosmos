@@ -236,6 +236,7 @@ function gateFor({ remaining } = {}) {
       if (!f) return { go: false };
       if (d.kind === 'pass') move(f, (x) => { x.worstUpper = true; });
       else if (d.kind === 'names') move(f, (x) => { x.weeklyUpper = true; x.nUpper = true; if (d.allProved === true) x.worstUpper = true; });
+      else return { go: false };   // a kind the snapshot does not emit today fails closed, as an unknown path does
     }
     const t = totals();
     return { go: true, worstCase: t.worstCase, weeklyCost: t.weeklyCost };

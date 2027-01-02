@@ -229,3 +229,44 @@ test('S14 re-gate: a demoted path not in the gate\'s view answers go false', () 
   const r = regateRig(true);
   assert.deepEqual(r.rg([{ path: 'not/there.txt', row: r.row, kind: 'pass' }]), { go: false });
 });
+test('S14 re-gate: a demotion of a kind the snapshot does not emit answers go false; pass and names on the same rig go on (the control)', () => {
+  const r = regateRig(true);
+  assert.deepEqual(r.rg([{ path: r.f.path, row: r.row, kind: 'other' }]), { go: false });
+  assert.equal(regateRig(true).rg([{ path: r.f.path, row: r.row, kind: 'pass' }]).go, true, 'CONTROL: a pass demotion goes on');
+  assert.equal(regateRig(true).rg([{ path: r.f.path, row: r.row, kind: 'names', allProved: true }]).go, true, 'CONTROL: a names demotion goes on');
+});
+test('S14 re-gate: a names demotion of a row claiming more bytes than its UPPER cannot lower weeklyCost (the max(0, UPPER - KNOWN) floor)', () => {
+  const f = file('g/x.txt', 2 * MB), o = file('g/other.txt', MB);
+  const u = upper(f);
+  const row = proved(f, 2, u.bytes + 5000, false);
+  assert.ok(row.sealedBytes > u.bytes && row.chunks < u.objects, 'premise: KNOWN above UPPER in bytes, below it in objects');
+  const v = viewOf([f, o], [row, proved(o, 1, MB + 10)]);
+  const pair = ps.gateFor({ remaining: { objects: 1e9, bytes: 2 ** 50 } });
+  const g = pair.poolGate(v);
+  assert.equal(g.go, true);
+  const dMW = expected(viewOf([f, o], [unpred(f), proved(o, 1, MB + 10)])).mW - expected(v).mW;
+  const a = pair.poolRegate({ phase: 'walk', demoted: [{ path: f.path, row, kind: 'names', allProved: false }], asked: 0, remaining: null, chargeAtRemaining: null, charge: { objects: 0, bytes: 0 } });
+  assert.equal(a.go, true);
+  assert.deepEqual(diff(a.weeklyCost, g.weeklyCost), { objects: u.objects - row.chunks, bytes: 8 * dMW }, 'the file\'s bytes stay at KNOWN; only the manifest bound rises');
+});
+
+/* ---- the probe's otherEpoch answer ---- */
+test('S3 the probe answers otherEpoch for an /extend answer in another epoch, and sends no pool-head; the same answer in the run\'s epoch admits (the control)', async () => {
+  const stub = (epoch) => {
+    const calls = [];
+    const macRequest = async (m, route, body) => {
+      calls.push(route);
+      if (route === up.EXTEND_ROUTE) return { ok: true, data: { epoch, period: L, extensions: [], unknown: body.names.slice(), remaining: { objects: 1000, bytes: 2 ** 40 } } };
+      if (route === up.POOL_HEAD_ROUTE) return { ok: true, data: { epoch, heads: [], unknown: body.names.slice() } };
+      throw new Error(`unexpected route ${route}`);
+    };
+    return { macRequest, calls };
+  };
+  const other = stub(2);
+  assert.deepEqual(await ps.probe(other.macRequest, { owner: 'o1/m1', epoch: '1', bucket: null }), { otherEpoch: true });
+  assert.deepEqual(other.calls, [up.EXTEND_ROUTE], 'no pool-head');
+  const same = stub(1);
+  const ok = await ps.probe(same.macRequest, { owner: 'o1/m1', epoch: '1', bucket: null });
+  assert.equal(ok.admit, true, 'CONTROL: the run\'s own epoch admits');
+  assert.deepEqual(same.calls, [up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE]);
+});
