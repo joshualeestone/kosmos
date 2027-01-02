@@ -197,15 +197,13 @@ function gateFor({ remaining } = {}) {
     };
   }
   /* A per-file change: take the file out of the sums, change its flags, put it back. */
-  function move(f, change) {
-    const out = (sign) => {
-      sums.weeklyO += sign * weeklyOf(f, 'objects'); sums.weeklyB += sign * weeklyOf(f, 'bytes');
-      sums.worstO += sign * worstOf(f, 'objects'); sums.worstB += sign * worstOf(f, 'bytes');
-      sums.listed += sign * nOf(f);
-      sums.sPool += sign * shape(f, nOf(f), keyLen); sums.sWeekly += sign * shape(f, nOf(f), snap.MAX_KEY_LEN);
-    };
-    out(-1); change(f); out(1);
+  function put(f, sign) {
+    sums.weeklyO += sign * weeklyOf(f, 'objects'); sums.weeklyB += sign * weeklyOf(f, 'bytes');
+    sums.worstO += sign * worstOf(f, 'objects'); sums.worstB += sign * worstOf(f, 'bytes');
+    sums.listed += sign * nOf(f);
+    sums.sPool += sign * shape(f, nOf(f), keyLen); sums.sWeekly += sign * shape(f, nOf(f), snap.MAX_KEY_LEN);
   }
+  function move(f, change) { put(f, -1); change(f); put(f, 1); }
   const poolGate = (view) => {
     const maxFile = view.maxFile;
     keyLen = view.keyLen;
@@ -225,7 +223,7 @@ function gateFor({ remaining } = {}) {
       const f = { pathJson: Buffer.byteLength(JSON.stringify(file.path)), over, nMax, nRow: predicted ? (row.skipped === true ? 0 : row.chunks) : nMax,
         upper, known, weeklyUpper: !predicted, worstUpper: !predicted || row.allProved !== true, nUpper: !predicted };
       byPath.set(file.path, f);
-      move(f, () => {});
+      put(f, 1);
     }
     const t = totals();
     if (!roomLeft(rem, zero(), zero(), t.worstCase, t.weeklyCost)) return { go: false };
