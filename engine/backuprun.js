@@ -41,7 +41,12 @@
  * A first run (no pointer) whose key step refuses keeps that answer's job state in the named pair's file (when the file
  * holds none of its own) and stops; one whose key step names no pair keeps nothing (there is no file to keep it in).
  * deps: ensureMemberKey, pointerName, requireProof and planGb (a personal backup's); for tests, takeSnapshot, deviceKey, macRequest, now, snapshotId,
- *   and pool (true or false: overrides KOSMOS_BACKUP_POOL, kosmos#10544).
+ *   and pool (true or false: overrides KOSMOS_BACKUP_POOL, kosmos#10544). kosmos#10544 poolswitch, for tests only (no
+ *   production caller passes any): poolRun (true or false: opens the pool run past the closed memory gate, with the
+ *   switch on), poolTable ({ readHeader, reading, startTable, loadTable }, defaulting to backuppooltable's), poolGateFor,
+ *   poolProbe and poolConsumeLeftover (defaulting to backuppoolswitch's gateFor, probe and consumeLeftover),
+ *   poolTableLoadMax (the byte cap in place of POOL_TABLE_LOAD_MAX) and poolRunFlags (an observer called once after the
+ *   final state write with { periodSkew }; what it returns or throws is ignored).
  */
 const fs = require('fs');
 const path = require('path');
@@ -155,7 +160,12 @@ async function runPaired(input, deps, seen) {
       // A second pass in a granted week can fail its write after the first pass's checkpoints: their count rides along.
       if (ref.unwritable) return Object.assign(stripState(r.result), ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {});
       ref.state = Object.assign({}, ref.state, { job: r.state });
-      try { await backupstate.writeStateAsync(known.org, known.member, ref.state); } catch (err) {
+      let wrote = true, writeErr;
+      try { await backupstate.writeStateAsync(known.org, known.member, ref.state); } catch (err) { wrote = false; writeErr = err; }
+      // kosmos#10544 poolswitch: a test-only observer of the run-level flags, after the final write (resolved or not).
+      if (typeof deps.poolRunFlags === 'function') { try { deps.poolRunFlags({ periodSkew: ref.periodSkew === true }); } catch { /* ignored */ } }
+      if (!wrote) {
+        const err = writeErr;
         // The run's own answer stands, flags and all; the write failure rides beside it (review 1). "Ran" only when a
         // snapshot was taken.
         return Object.assign(stripState(r.result), keyFlags(r), ref.leftOut ? { leftOut: ref.leftOut } : {}, ref.checkpointsLost ? { checkpointsLost: ref.checkpointsLost } : {}, { stateNotKept: true,
@@ -176,7 +186,8 @@ function stripState(result) {
   // measuredStop (kosmos#7746) is the state's business too: kept in the state file, not passed on.
   // poolNames (kosmos#10544 slice i) is the snapshot's, read by nobody until slice (ii): not handed to the caller.
   // statEntries and statEntriesDropped (slice c2b) are the walk's stat cache entries, for c3 to write: not handed either.
-  const { added, learnPair, measuredStop, poolNames, statEntries, statEntriesDropped, ...rest } = result || {};
+  // pool (kosmos#10544 poolswitch section 5): a pool answer's own field can name a pool name, and no reader wants it.
+  const { added, learnPair, measuredStop, poolNames, statEntries, statEntriesDropped, pool, ...rest } = result || {};
   return rest;
 }
 /* missing: remote access was never set up here, which a person must act on; never a retry (review 3). */
@@ -203,6 +214,7 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
   const snapshotsMod = require('./backupsnapshot');
   const take = deps.takeSnapshot || snapshotsMod.takeSnapshot;
   const memberKeyId = snapshotsMod.memberKeyIdOf(k.memberPk);
+  const maxIndex = snapshotsMod.indexCapFor(deps.planGb);
   let label = snapshotsMod.periodOf(now());
   // kosmos#7746 item 3: only a stop kept before this run is handed on, so a stop the first pass measures never stops a
   // second pass (a granted week) in the same run.
@@ -217,16 +229,23 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     }
     ref.state = backupstate.withPeriod(ref.state, p);
     // kosmos#10544 slice (i): with the chunk pool on, the epoch's pool block is kept (written with the period, before the
-    // snapshot) and its naming key handed to the snapshot, which returns the pool names it computed (not kept: nothing
-    // is uploaded to a pool yet). Off, nothing changes.
-    let pool = null;
-    if (poolOn(deps)) {
+    // snapshot) and its naming key handed to the snapshot. A block the write left out (poolLeftOut) is dropped for the
+    // rest of the run (poolswitch section 3: whatever the memory gate), so no bad in-memory key reaches a snapshot.
+    let pool = null, leftoverThrew = false;
+    if (poolOn(deps) && !ref.poolLeftOut) {
       // Defensive: backupjob refuses an epoch below 1 and every safe integer fits forEpoch's form, so no run reaches the
       // catch today; if one did, the pool is only left out of that run (review 3: no flag for a path nothing reaches).
       try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; }
+      // kosmos#10544 poolswitch 4.2 (2a): a crashed run's mark is consumed in this same write; a throw leaves it as read.
+      if (pool && i === 0 && poolRunOn(deps) && pool.runStarted) {
+        try { pool = (deps.poolConsumeLeftover || poolSwitch().consumeLeftover)(pool); } catch { leftoverThrew = true; }
+      }
       if (pool) ref.state = backupstate.withPool(ref.state, pool);
     }
-    try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
+    try {
+      const w = await backupstate.writeStateAsync(pair.org, pair.member, ref.state);
+      if (pool && w && w.poolLeftOut) { pool = null; ref.poolLeftOut = true; }
+    } catch (err) {
       ref.unwritable = true;
       return Object.assign({ ok: false, because: 'this computer could not keep the backup state, so no backup was taken' + fixed(err) }, err && err.retry ? { retry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
     }
@@ -241,7 +260,9 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     const sinceAsk = now() - (p.askedAt || 0);
     // At the cap the week's allowance is used: answered as the coordinator's own refusal would be (overAllowance), so the
     // tick pauses until the week starts and the panel says it waits (review 2), and nothing is asked.
-    if ((p.manifestAsks || 0) + MANIFEST_RESERVE > ASK_CAP) return { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
+    const overCap = () => (p.manifestAsks || 0) + MANIFEST_RESERVE > ASK_CAP;
+    const OVER_CAP = { ok: false, overAllowance: true, because: 'this week\'s backups are used up; the next one runs when the week starts' };
+    if (overCap()) return { ...OVER_CAP };
     if (p.askedFor === askedFor && sinceAsk >= 0 && sinceAsk < PACE_MS) return { ok: false, paced: true, because: 'the last backup was asked for less than four hours ago' };
     const dk = (deps.deviceKey || require('./backupdevicekey').deviceKey)();
     if (!dk || !dk.ok) return deviceKeyRefusal(dk);
@@ -250,7 +271,8 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
     // beforeManifest just before its first request: the most one run can send is reserved on disk, with the time, and
     // checkpoints after it keep it; the run's own write then keeps the real count (withRun from `p`, the period before
     // the reservation). A run that dies after it overcounts and waits, the safe way to be wrong; one that dies before
-    // (a long first upload) reserved nothing.
+    // (a long first upload) reserved nothing. Both closures read the `p` and `cur` bindings when called, so after a pool
+    // run's re-read (poolswitch 4.9) they reserve and checkpoint over the current record.
     let cur = p;
     // The chunks this run uploaded (and their bucket) go into the same write: the reservation is written over `p`'s
     // index, so without them it would erase what the checkpoints kept (review 3).
@@ -258,17 +280,25 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
       const reserved = Object.assign({}, p, { manifestAsks: (p.manifestAsks || 0) + MANIFEST_RESERVE, askedAt: now(), askedFor });
       delete reserved.sealed;   // a run killed after its request may have stored another manifest (review 4)
       try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, reserved, { added, bucket }, { maxIndex, askedFor });
         await backupstate.writeStateAsync(pair.org, pair.member, kept);
         ref.state = kept; cur = reserved;
         return true;
       } catch { return false; }
     };
-    result = await take({
+    const checkpoint = async (added, bucket) => {
+      // Never stops the run: a checkpoint that cannot be kept only loses what a kill would have lost anyway.
+      try {
+        const { leftOut, ...kept } = backupstate.withRun(ref.state, cur, { added, bucket }, { maxIndex, askedFor });
+        await backupstate.writeStateAsync(pair.org, pair.member, kept);
+      } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
+    };
+    // The take's input, read from the current `p`, `label` and block when it is built (so a re-read is what it sees).
+    const inputFor = (block) => ({
       roots: input.roots, memberPk: k.memberPk, namingKey: p.namingKey, namingKeyId: backupkeys.namingKeyId(p.namingKey),
       deviceKey: dk.privateKey, index: p.index, bucket: p.bucket, ...(k.proofKey ? { proofKey: k.proofKey } : {}),
       ...(typeof p.sealed === 'string' && p.askedFor === askedFor ? { lastSealed: p.sealed } : {}),   // kosmos#12032
-      ...(pool ? { poolNamingKey: pool.namingKey } : {}),
+      ...(block ? { poolNamingKey: block.namingKey } : {}),
       // kosmos#7746 item 3: a kept stop is handed on for STOP_KEPT_MS from its `at` (refreshed while it is measured again
       // within its week; an early stop does not refresh it), and every later-week run no smaller is stopped meanwhile;
       // then one real attempt measures again. So a stop that was wrong (a borderline estimate) holds backups for up to
@@ -276,40 +306,81 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
       // clock that was ahead) counts as expired.
       ...(keptStop ? { priorStop: keptStop } : {}),
       ctx: { org: pair.org, member: pair.member, epoch: k.epoch, period: label, snapshot: (deps.snapshotId || newSnapshotId)(now()) },
-    }, snapshotDeps(deps, async (added, bucket) => {
-      // Never stops the run: a checkpoint that cannot be kept only loses what a kill would have lost anyway.
-      try {
-        const { leftOut, ...kept } = backupstate.withRun(ref.state, cur, { added, bucket }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
-        await backupstate.writeStateAsync(pair.org, pair.member, kept);
-      } catch { ref.checkpointsLost++; /* the run's own write comes after; the count rides the answer (kosmos#7746) */ }
-    }, beforeManifest));
-    if (!result || typeof result !== 'object') result = { ok: false, because: 'the snapshot failed unexpectedly' };
-    // kosmos#12032: an answer without its count after the reservation keeps the reservation (never undercounts).
-    if (cur !== p && !Number.isSafeInteger(result.manifestAsks)) result = Object.assign({}, result, { manifestAsks: MANIFEST_RESERVE, askedAt: cur.askedAt });
-    // "Ran" means a snapshot was stored (review 4): a refused or failed pass took none.
-    if (result.ok === true) ref.took = true;
-    // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
-    if (result.measuredStop) ref.state = Object.assign({}, ref.state, { stop: result.measuredStop });
-    else if (result.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
-    // kosmos#12032 (Baron's review): a manifest the coordinator granted in another week (the next, when Monday 00:00 UTC
-    // passed as it was granted; the previous, when this clock is ahead) was charged to that week: its requests are
-    // counted in that week's slot, not this one.
-    if (typeof result.chargedPeriod === 'string' && result.chargedPeriod !== label && Number.isSafeInteger(result.manifestAsks) && result.manifestAsks > 0) {
-      try {
-        const pn = backupstate.forPeriod(ref.state, result.chargedPeriod, { memberKeyId, nowMs: now() });
-        const { leftOut: _none, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: result.manifestAsks, askedAt: result.askedAt }, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
-        ref.state = moved;
-        result = Object.assign({}, result, { manifestAsks: 0 });
-        // This week's slot keeps the time, so a clock behind the coordinator's still waits its 4 hours (review 6).
-        // Its kept hash is dropped too, whatever the time: a request was sent from it (reviews 7 and 8, the safe side).
-        p = Object.assign({}, p, Number.isSafeInteger(result.askedAt) && result.askedAt > 0 ? { askedAt: result.askedAt, askedFor } : {});
-        delete p.sealed;
-      } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
+    });
+    // The bookkeeping after a take, shared by the pool take and the weekly take (poolswitch 4.9): the reservation
+    // fallback, took, the measured stop, and the charged week's move. Answers the answer as kept.
+    const bookkeep = (res) => {
+      if (!res || typeof res !== 'object') res = { ok: false, because: 'the snapshot failed unexpectedly' };
+      // kosmos#12032: an answer without its count after the reservation keeps the reservation (never undercounts).
+      if (cur !== p && !Number.isSafeInteger(res.manifestAsks)) res = Object.assign({}, res, { manifestAsks: MANIFEST_RESERVE, askedAt: cur.askedAt });
+      // "Ran" means a snapshot was stored (review 4): a refused or failed pass took none.
+      if (res.ok === true) ref.took = true;
+      // kosmos#7746 item 3: a measured stop is kept for the next run; a run that got a snapshot forgets it.
+      if (res.measuredStop) ref.state = Object.assign({}, ref.state, { stop: res.measuredStop });
+      else if (res.ok === true && ref.state.stop) { const { stop, ...rest } = ref.state; ref.state = rest; }
+      // kosmos#12032 (Baron's review): a manifest the coordinator granted in another week (the next, when Monday 00:00 UTC
+      // passed as it was granted; the previous, when this clock is ahead) was charged to that week: its requests are
+      // counted in that week's slot, not this one.
+      if (typeof res.chargedPeriod === 'string' && res.chargedPeriod !== label && Number.isSafeInteger(res.manifestAsks) && res.manifestAsks > 0) {
+        try {
+          const pn = backupstate.forPeriod(ref.state, res.chargedPeriod, { memberKeyId, nowMs: now() });
+          const { leftOut: _none, ...moved } = backupstate.withRun(ref.state, pn, { manifestAsks: res.manifestAsks, askedAt: res.askedAt }, { maxIndex, askedFor });
+          ref.state = moved;
+          res = Object.assign({}, res, { manifestAsks: 0 });
+          // This week's slot keeps the time, so a clock behind the coordinator's still waits its 4 hours (review 6).
+          // Its kept hash is dropped too, whatever the time: a request was sent from it (reviews 7 and 8, the safe side).
+          p = Object.assign({}, p, Number.isSafeInteger(res.askedAt) && res.askedAt > 0 ? { askedAt: res.askedAt, askedFor } : {});
+          delete p.sealed;
+        } catch { /* a period backupstate does not read: counted where the run ran, the safe side of nothing */ }
+      }
+      return res;
+    };
+    // The answer's period record (withRun over `p`) into ref.state, with the pool block `block` when one is given.
+    const settle = (res, block, deleteSealed) => {
+      if (deleteSealed) { p = Object.assign({}, p); delete p.sealed; }
+      const after = backupstate.withRun(ref.state, p, res, { maxIndex, askedFor });
+      ref.leftOut += after.leftOut || 0;
+      const { leftOut, ...kept } = after;
+      ref.state = block ? backupstate.withPool(kept, block) : kept;
+    };
+    if (i === 0 && poolRunOn(deps)) {
+      const out = await poolRun({ pair, k, ref, deps, now, label, askedFor, pool, leftoverThrew, getP: () => p,
+        takeDeps: () => snapshotDeps(deps, checkpoint, beforeManifest), inputFor, take, bookkeep, settle });
+      if (out.final) { result = out.final; break; }
+      if (out.skewed) ref.periodSkew = true;
+      // The fallback's period (4.9, D3): a pool newPeriod's grantedPeriod, else this clock's week, read now.
+      if (out.fellThrough) {
+        const fp = out.end === 'newPeriod' && typeof out.grantedPeriod === 'string' ? out.grantedPeriod : snapshotsMod.periodOf(now());
+        if (fp !== label) {
+          let pf = null;
+          try { pf = backupstate.forPeriod(ref.state, fp, { memberKeyId, nowMs: now() }); } catch { pf = null; }
+          if (pf) {
+            label = fp;
+            ref.state = backupstate.withPeriod(ref.state, pf);
+            // backuprun.js's caller duty: the new week's naming key is on disk BEFORE its snapshot.
+            try { await backupstate.writeStateAsync(pair.org, pair.member, ref.state); } catch (err) {
+              ref.unwritable = true;
+              return Object.assign({ ok: false, because: 'this computer could not keep the backup state, so no backup was taken' + fixed(err) }, err && err.retry ? { retry: true } : {}, err && err.code === 'refused' && !err.retry ? { refusedState: true } : {});
+            }
+          }
+        }
+      }
+      // Re-read after the pool run (4.9): the period record, `cur` and the block, so the weekly take never runs on a copy
+      // taken before the pool run's writes.
+      p = backupstate.forPeriod(ref.state, label, { memberKeyId, nowMs: now() });
+      cur = p;
+      pool = null;
+      if (!ref.poolLeftOut) { try { pool = backupstate.forEpoch(ref.state, String(k.epoch), { memberKeyId }); } catch { pool = null; } }
+      // The cap again, on the re-read count (never the pacing: the pool run just set askedAt).
+      if (overCap()) return { ...OVER_CAP };
     }
-    const after = backupstate.withRun(ref.state, p, result, { maxIndex: snapshotsMod.indexCapFor(deps.planGb), askedFor });
-    ref.leftOut += after.leftOut || 0;
-    const { leftOut, ...kept } = after;
-    ref.state = kept;
+    result = bookkeep(await take(inputFor(pool), snapshotDeps(deps, checkpoint, beforeManifest)));
+    settle(result, null, false);
+    // kosmos#10544 poolswitch 4.7: the weekly-by-choice mark, set by the weekly run's ok write in a choice period.
+    if (poolRunOn(deps) && result.ok === true && ref.state.pool) {
+      const m = poolSwitch().markOf(ref.state.pool, label);
+      if (m && m.weekly === 'choice') ref.state = backupstate.withPool(ref.state, Object.assign({}, ref.state.pool, { marks: poolSwitch().marksWith(ref.state.pool, label, { weeklyByChoice: true }) }));
+    }
     if (i === 0 && result.newPeriod && typeof result.grantedPeriod === 'string' && result.grantedPeriod !== label) {
       label = result.grantedPeriod;
       continue;
@@ -319,6 +390,120 @@ async function snapshotStep(pair, k, ref, input, deps, now) {
   return result;
 }
 
+const poolSwitch = () => require('./backuppoolswitch');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TABLE_STEP_MS = 5 * 60 * 1000;     // 2d's header read and load (parent 2d)
+const PRE_GATE_MS = 10 * 60 * 1000;      // the pool input's deadline from t2d (parent :176-177)
+/* kosmos#10544 poolswitch (plan section 4): the pool run, first pass only. Answers { final: result } (the tick's
+   answer: complete, unchanged, precheck), { fellThrough: true, end, grantedPeriod } (the ending's write made), or
+   { weekly: true, skewed? }. Every step before and at 2e has its own catch (4.10); there is no outer one. What it holds
+   (the table, the pool input, the pool answer, the gate pair, the pool take's deps) lives in this frame only, so it
+   is released when it returns, before the fallback's take (4.9). */
+async function poolRun(c) {
+  const { pair, k, ref, deps, now, label, askedFor } = c;
+  const ps = poolSwitch();
+  const WEEKLY = { weekly: true };
+  if (c.leftoverThrew || !c.pool) return WEEKLY;
+  const p = c.getP();
+  const blk0 = c.pool;
+  // 4.2: the switch-level checks, under the CLOCK's label.
+  const mark = ps.markOf(blk0, label);
+  if (Number.isSafeInteger(blk0.poolOffUntil) && blk0.poolOffUntil > now()) return WEEKLY;
+  if (mark && (mark.weekly || mark.poolListsUsedUp)) return WEEKLY;
+  if ((p.manifestAsks || 0) + 2 * MANIFEST_RESERVE > ASK_CAP) return WEEKLY;
+  const macRequest = deps.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b));
+  // A write that does not clear the run mark (4.1): ref.state is set only after it resolves. false when it failed.
+  const writeKeep = async (next) => {
+    try {
+      const w = await backupstate.writeStateAsync(pair.org, pair.member, next);
+      ref.state = next;
+      if (w && w.poolLeftOut) { ref.poolLeftOut = true; return false; }
+      return true;
+    } catch { return false; }
+  };
+  // A write that clears the run mark (4.1): ref.state is set to it whether it resolves or rejects.
+  const writeClear = async (next) => {
+    ref.state = next;
+    try { const w = await backupstate.writeStateAsync(pair.org, pair.member, next); if (w && w.poolLeftOut) ref.poolLeftOut = true; } catch { /* the final write carries it */ }
+  };
+  // 2b: the probe.
+  let pr;
+  try { pr = await (deps.poolProbe || ps.probe)(macRequest, { owner: `${pair.org}/${pair.member}`, epoch: String(k.epoch), bucket: blk0.bucket ? { prefix: blk0.bucket } : null }); } catch { return WEEKLY; }
+  if (pr && pr.poolOff === true) {
+    await writeKeep(backupstate.withPool(ref.state, Object.assign({}, blk0, { poolOffUntil: now() + DAY_MS })));
+    return WEEKLY;
+  }
+  if (!pr || pr.admit !== true || typeof pr.period !== 'string') return WEEKLY;
+  // 2c: the probe's period must be the clock's label, else weekly with no mark (and the run carries periodSkew).
+  if (pr.period !== label) return { weekly: true, skewed: true };
+  // 2d step 1: the run mark, before anything else of 2d.
+  const t2d = now();
+  if (!await writeKeep(backupstate.withPool(ref.state, Object.assign({}, blk0, { runStarted: { period: label, started: t2d, kind: 'run' } })))) return WEEKLY;
+  // A throw after the run mark: one write clears it and records the failure (built from ref.state, never the block as read).
+  const fail = async (extra) => {
+    const b = ref.state.pool;
+    await writeClear(backupstate.withPool(ref.state, Object.assign({}, b, { runStarted: null, marks: ps.marksWith(b, label, (ps.markOf(b, label) || {}).weekly === 'failure' ? {} : { weekly: 'failure' }) }, extra || {})));
+    return WEEKLY;
+  };
+  const tbl = Object.assign({}, require('./backuppooltable'), deps.poolTable || {});
+  const tableOpts = { deadlineMs: t2d + TABLE_STEP_MS, now };
+  // 2d step 2: the rotation triggers. readHeader, reading and the rotation sit in ONE catch (review 13 N5).
+  let reading = null, rotated = null;
+  try {
+    const b = ref.state.pool;
+    if (b.rotationOwed === true) rotated = ps.rotate(b, { period: label, nowMs: now() });
+    else {
+      reading = tbl.reading(b, await tbl.readHeader(pair.org, pair.member, tableOpts));
+      if (reading === 'MISSING' || reading === 'MISMATCH') rotated = ps.rotate(b, { period: label, nowMs: now() });
+    }
+  } catch { return fail(); }
+  if (rotated) {
+    // The period's kept hash goes with the rotation; the write sits after the catch, in the clearing class.
+    const pn = Object.assign({}, p); delete pn.sealed;
+    await writeClear(backupstate.withPool(backupstate.withPeriod(ref.state, pn), rotated));
+    return WEEKLY;
+  }
+  // 2d step 3: the readings.
+  let table = null;
+  if (reading === 'MOVED' || reading === 'FRESH' || reading === 'STRAY') {
+    try { table = await tbl.startTable(pair.org, pair.member, ref.state.pool); } catch { return fail(); }
+  }
+  if (reading === 'MOVED' || reading === 'FRESH' || reading === 'STRAY' || reading === 'ADOPT') {
+    const b = ref.state.pool;
+    if (!await writeKeep(backupstate.withPool(ref.state, Object.assign({}, b, { tableKeyId: backupkeys.namingKeyId(b.namingKey) })))) return fail();
+  }
+  if (reading === 'ADOPT' || reading === 'MATCH') {
+    try {
+      // The cap fails closed here (4.4): a seam value that is not a positive safe integer throws, read as io.
+      const cap = deps.poolTableLoadMax !== undefined ? deps.poolTableLoadMax : ps.POOL_TABLE_LOAD_MAX;
+      if (!(Number.isSafeInteger(cap) && cap > 0)) throw new Error('backuprun: the pool table load cap is not a positive safe integer');
+      table = await tbl.loadTable(pair.org, pair.member, ref.state.pool, Object.assign({}, tableOpts, { maxBytes: cap }));
+    } catch (err) {
+      const code = err && err.code;
+      return fail(code === 'corrupt' || code === 'mismatch' || code === 'toolarge' ? { rotationOwed: true } : null);
+    }
+  }
+  if (!table) return fail();
+  // 2e: the gate pair.
+  let gate;
+  try { gate = (deps.poolGateFor || ps.gateFor)({ remaining: pr.remaining }); } catch { return fail(); }
+  const blk = ref.state.pool;
+  const takeDeps = Object.assign(c.takeDeps(), { poolGate: gate.poolGate, poolRegate: gate.poolRegate });
+  const poolInput = Object.assign(c.inputFor(blk), { pool: { table, bucket: blk.bucket ? { prefix: blk.bucket } : null, deadlineMs: t2d + PRE_GATE_MS } });
+  let answer = await c.take(poolInput, takeDeps);
+  const { ap, end } = ps.poolOfAnswer(answer);
+  // 4.8: compaction at a successful end, before the state write; a compaction that fails costs nothing (D4).
+  if (end === 'complete' || end === 'unchanged') {
+    try { await table.compact({ evict: { indexCap: require('./backupsnapshot').indexCapFor(deps.planGb) }, deadlineMs: now() + TABLE_STEP_MS, now }); } catch { /* D4 */ }
+  }
+  answer = c.bookkeep(answer);
+  const ended = ps.endedBlock(ref.state.pool, { period: label, end, answer: ap, staleIndex: !!(answer && answer.staleIndex === true), nowMs: now() });
+  c.settle(answer, ended.block, ended.deleteSealed);
+  if (end === 'complete' || end === 'unchanged' || end === 'precheck') return { final: answer };
+  // A fall-through: the ending's one write (clearing class), then only the two fields the fallback reads.
+  await writeClear(ref.state);
+  return { fellThrough: true, end, grantedPeriod: ap.grantedPeriod };
+}
 /* kosmos#12032: at most one manifest-sending run every 4 hours (42 a week), and none whose reservation would take a period past 40 requests, of
    the coordinator's 50 (kosmos-relay backup.rs MEMBER_MANIFESTS_PER_PERIOD), so retries always have room. */
 const PACE_MS = 4 * 60 * 60 * 1000;
@@ -326,5 +511,12 @@ const MANIFEST_RESERVE = require('./backupupload').MAX_REGRANTS + 1;   // the mo
 const ASK_CAP = 40;
 /* kosmos#10544: the chunk pool is off unless KOSMOS_BACKUP_POOL is "1" (trimmed, as the relay reads it; tests pass deps.pool). */
 function poolOn(deps) { return deps && typeof deps.pool === 'boolean' ? deps.pool : String(process.env.KOSMOS_BACKUP_POOL || '').trim() === '1'; }
+/* kosmos#10544 poolswitch section 3: the pool RUN needs the switch AND the memory gate, which stays closed until d4
+   measures it (poolswitch-10544.md section 6). deps.poolRun is a test seam only; no production caller passes it. */
+const POOL_MEMORY_GATE_MET = false;   // kosmos#10544 d4 opens it, with its figures (poolswitch-10544.md section 6)
+function poolRunOn(deps) {
+  if (deps && typeof deps.poolRun === 'boolean') return deps.poolRun && poolOn(deps);   // tests only
+  return poolOn(deps) && POOL_MEMORY_GATE_MET;
+}
 
-module.exports = { runBackup, PACE_MS, ASK_CAP };
+module.exports = { runBackup, PACE_MS, ASK_CAP, POOL_MEMORY_GATE_MET };

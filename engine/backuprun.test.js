@@ -680,7 +680,7 @@ test('kosmos#10544 slice c2b: statEntries and statEntriesDropped are not handed 
   }
 });
 
-test('kosmos#10544 c2c C24: backuprun never hands the snapshot a pool input, with the switch on or off', async () => {
+test('kosmos#10544 c2c C24: backuprun never hands the snapshot a pool input, with the switch on or off (without the test seam)', async () => {
   for (const on of [false, true]) {
     const P = { org: `org-c24-${on}`, member: 'acct1' };
     const t = taker({ ok: true, added: added(WEEK, 1, P), bucket: 'b1' });

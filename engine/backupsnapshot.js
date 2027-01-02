@@ -1912,4 +1912,6 @@ module.exports = {
   poolAnswer,   // exported for its unit check (C17): no reachable ending today carries a key outside the named flags
   // kosmos#10544 c3a2: exported for C1 (the two hashes) and for the checks that assert a stop's exact sentence.
   poolContentHash, contentHash, TOO_MANY_POOL_WHY, NO_BUCKET_WHY, MANIFEST_BYTES_WHY, POOL_ROOM_WHY,
+  // kosmos#10544 poolswitch (plan poolswitch-10544 4.6): the bounds the pool gate prices with, in the same arithmetic.
+  chunksMax, sealedMax, entryBytes, CHUNK_NAME_LEN, MAX_KEY_LEN,
 };
