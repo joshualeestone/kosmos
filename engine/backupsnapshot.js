@@ -52,13 +52,15 @@ const nodeFs = require('fs');
 const path = require('path');
 const { CDC, chunkBuffer, chunkName, sealNamedChunk, sealedSizeOf, sealManifest, memberProof, checkBackupContext } = require('./backupformat');
 const { scanFile, pathDecision, insideWorkKosmos } = require('./backupscan');
-const { uploadChunks, uploadManifest, MAX_MANIFEST, isKeyEpoch } = require('./backupupload');
+const { uploadChunks, uploadManifest, MAX_MANIFEST, isKeyEpoch, MAX_REGRANTS, MAX_POOL_PER_MANIFEST, poolListsUsedUp } = require('./backupupload');
 const { pathProblem, collisionKey, collidingPaths } = require('./backuprestore');
 const { mask, knownSecretsTag, knownSetBuilds } = require('./secretmask');
 const { scanKeyOf, predictFiles } = require('./backuppoolpredict');   // kosmos#10544 c2b: the one scan key, shared with the prediction
 // kosmos#10544 c2c (plan poolmode-10544 section 11): pool mode's walk and extend pass. Neither loads the name table module.
 const { storeBatch } = require('./backuppoolwalk');
-const { extendPass, shortNamesOf, roomLeft, calleeEnd, POOL_PASS_ENDS } = require('./backuppoolextend');
+const { extendPass, shortNamesOf, roomLeft, calleeEnd, POOL_PASS_ENDS, POOL_LIST_ENDS, STATE_CODES } = require('./backuppoolextend');
+// kosmos#10544 c3a2 (plan poolseal-10544 sections 5 and 6): the pool manifest's list, sent after the manifest is stored.
+const { sendPoolList } = require('./backuppoollist');
 const { scanRulesHash } = require('./sourcehash');
 /* kosmos#10544 c2b: git's racy-clean margin. A stat entry is written only when the file's mtime and ctime are both at
    least this long before its read began, so a file written within a 2 s mtime granularity of the read is never cached
@@ -149,7 +151,8 @@ const ownerOf = (key) => key.split('/').slice(0, 2).join('/');
 const POOL_HOOK_MS = 2 * 60 * 1000;
 const POOL_DEADLINE_AHEAD_MS = 15 * 60 * 1000;
 const POOL_FALL_BACK = 'the backup could not use the shared store this time, so it runs the usual way';
-const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
+// chargedPeriod (kosmos#10544 c3a2, D5): the week the relay charged a manifest request moves the run's count there, pool or weekly.
+const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool', 'chargedPeriod']);
 // setTimeout turns a longer delay into 1 ms. A guard only: the far-deadline refusal keeps the gate's delay under 15 minutes.
 const TIMER_MAX_MS = 2147483647;
 // The ends each pool callee may answer (plan poolmode-10544 section 2); any other reads as weekly. POOL_PASS_ENDS and
@@ -183,7 +186,16 @@ async function raceHook(call, ms) {
 }
 /* A pool chunk's key, as the relay builds it (kosmos-relay backuppool.rs pool_key): restore reads org and member from it. */
 const poolKeyOf = (ctx, name) => `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/${name}`;
-const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside'];
+// The manifest phase (kosmos#10544 c3a2, section 7) also calls setPending, setManifestNames, setStat and dropStat, so a
+// table lacking one ends input before anything is sent.
+const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside', 'setPending', 'setManifestNames', 'setStat', 'dropStat'];
+/* kosmos#10544 c3a2: the pool manifest phase's own stops before anything is asked (plan poolseal-10544 sections 2 to 4).
+   TOO_MANY_POOL_WHY guards a seal: behind today's JSON budget it cannot fire in production (MAX_FILES and the budget end
+   such a walk first), and it stays in case the budget ever grows. */
+const TOO_MANY_POOL_WHY = 'the manifest would name more pool chunks than one manifest may';
+const NO_BUCKET_WHY = 'no bucket is known for the pool manifest';
+const MANIFEST_BYTES_WHY = 'the manifest grants would pass the running charge';
+const POOL_ROOM_WHY = 'the relay has too little left for what this run may still spend and a weekly backup';
 /* input.pool read once, at entry: its three fields (and the bucket's prefix) copied, so every later site reads the same
    values. Null for a non-object or one whose fields cannot be read. */
 function pinOf(p) {
@@ -228,7 +240,8 @@ function poolAnswer(r, sp, threw) {
   const given = r.pool && typeof r.pool === 'object' ? r.pool : { end: threw ? 'threw' : 'failed', fallThrough: true, reason: 'failure' };
   const pool = Object.assign({}, given, { because: given.because !== undefined ? given.because : r.because });
   const out = {};
-  const moveAll = sp.past && pool.end !== 'precheck';
+  // A complete pool run is a stored snapshot (c3a2, D9): its answer keeps the weekly ok shape, outside the allowlist.
+  const moveAll = sp.past && pool.end !== 'precheck' && pool.end !== 'complete';
   for (const [k, v] of Object.entries(r)) {
     if (k === 'pool') continue;
     // Under pool, the ending's own key (its code, end, reason) wins over a top-level one of the same name.
@@ -877,7 +890,9 @@ function upperBound(f, maxFile) {
  *     else end budget. An answer that arrives after the deadline: a go is refused (end deadline), while a late
  *     { go: false } still ends choice and a late malformed answer still ends gate.
  *   worstCase and weeklyCost are RUN TOTALS: worstCase bounds everything this run may charge, what it has already
- *     charged included, and weeklyCost is what a weekly backup needs left after it. Before the pass the run is
+ *     charged included (but a replayed /extend of the list's forced stale pass is charged again after the pass, so
+ *     pool.charge.objects may pass worstCase.objects by at most one batch), and weeklyCost is what a weekly backup
+ *     needs left after it. Before the pass the run is
  *     charged extendNames.length objects against worstCase (end budget if that passes it), and the names the pass
  *     did not ask are given back after it.
  *   After a figure (a failing answer keeps its own end, whatever its figure): the pass's full remaining replaces the
@@ -889,8 +904,16 @@ function upperBound(f, maxFile) {
  *     to a clock reading taken then plus LOCK_MAX_MS and an hour (uploadManifest's bound), else end weekly; an
  *     unusable reading there ends failed.
  *   A callee's failing end outside its list (POOL_PASS_ENDS, POOL_WALK_ENDS) reads as weekly.
- *   noManifest (every batch stored) carries pool.stored, an object of name: { key, lockedUntilMs } for every pool
- *     name this run stored, and pool.pendingDemoted, the demotions no later batch carried; c3 reads both.
+ *   The manifest phase (kosmos#10544 c3a2, plan poolseal-10544), after every batch is stored: every chunk a file
+ *     names is stored (else weekly), the distinct names fit MAX_POOL_PER_MANIFEST (deps.maxPoolPerManifest, tests only;
+ *     else weekly), a bucket is known (else weekly), the pending demotions are re-gated (roomLeft first when a full
+ *     figure arrived), the manifest naming only pool keys is built and sealed, its bytes checked against the worst case
+ *     (charge + 2 x (MAX_REGRANTS + 1) x size, else budget, nothing asked), deps.beforeManifest (a refusal ends weekly),
+ *     then the grant and PUT (each ask charged its size, a replayed one twice), the key check, the pending record, the
+ *     list (deps.poolSendList, tests only, else sendPoolList), and on COMPLETE the table writes in memory and an ok
+ *     answer shaped as a weekly stored one, sealedHash the pool hash, pool { end: 'complete', fallThrough: false,
+ *     reason: null, poolCount, statsWritten }. Its fall-through ends: poolLists, poolOff, moved, member, newPeriod
+ *     (chargedPeriod top-level on a key in the next period), weekly, budget, regate, access, abandon.
  *   The re-gate, once after a pass that succeeds (its demoted may be empty) and before each walk batch while
  *     demotions are pending, raced
  *     against deps.poolHookMs (POOL_HOOK_MS): view { phase: 'pass' | 'walk', demoted: [{ path, row, kind: 'pass' |
@@ -941,6 +964,14 @@ async function takeSnapshot(input, deps) {
 function contentHash(ctx, memberPk, namingKeyId, m) {
   const pk = Buffer.isBuffer(memberPk) ? memberPk.toString('base64') : String(memberPk);
   return crypto.createHash('sha256').update(JSON.stringify([String(ctx.epoch), pk, namingKeyId, m.files, m.redacted, m.skipped, m.skippedNotListed])).digest('hex');
+}
+/* kosmos#10544 c3a2 (plan poolseal-10544 section 2, D1): a pool manifest's hash. The leading 'pool' keeps it apart from
+   every weekly hash (whose array starts with the epoch, a digit string) even if one key were passed as both naming
+   keys; the pool naming key id and, through files[].chunks, the pool names are covered. contentHash is unchanged, so no
+   stored weekly hash moves. */
+function poolContentHash(ctx, memberPk, poolKeyId, m) {
+  const pk = Buffer.isBuffer(memberPk) ? memberPk.toString('base64') : String(memberPk);
+  return crypto.createHash('sha256').update(JSON.stringify(['pool', String(ctx.epoch), pk, poolKeyId, m.files, m.redacted, m.skipped, m.skippedNotListed])).digest('hex');
 }
 
 async function snapshotInner(input, deps, added, state, fail) {
@@ -1383,7 +1414,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   const putPoolBatch = typeof deps.poolStoreBatch === 'function' ? deps.poolStoreBatch : storeBatch;
   let items = [], itemBytes = 0, pendingDem = [], roomDue = false;
   const queued = new Set();
-  const stored = Object.create(null);   // pool name -> { key, lockedUntilMs }, for c3's manifest; answered as pool.stored
+  let stored = Object.create(null);   // pool name -> { key, lockedUntilMs }, the pool manifest's objects (released after its PUT)
   const poolFlush = async () => {
     if (!items.length) return null;
     if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
@@ -1569,10 +1600,108 @@ async function snapshotInner(input, deps, added, state, fail) {
   // the tolerance; the manifest key is checked after the grant either way.
   const crossed = periodOf(t) === ctx.period && periodOf(tEnd) !== ctx.period;
   if (!ho && (crossed || !periodsNear(tEnd).has(ctx.period))) return fail(`a period boundary passed during the snapshot (now ${periodOf(tEnd)}): start again in the new period`, Object.assign({ newPeriod: true }, endedAs('newPeriod')));
-  // kosmos#10544 c2c section 8: every batch stored, and no manifest: c3 adds it. The stored names and any demotion no
-  // later batch carried go to c3 and d.
+  // kosmos#10544 c3a2 (plan poolseal-10544 section 1): the pool manifest phase, its steps in this order. A separate
+  // block with its own returns, so a weekly answer cannot pick up a pool field.
   if (poolMode) {
-    return poolEnd('noManifest', 'every pool batch was stored; the pool manifest is not written in this slice', { stored, pendingDemoted: Object.freeze(pendingDem.slice()) });
+    // 1. Release what the phase no longer reads (section 8; items and queued are already empty).
+    prows = null; vrows = null;
+    // 2. Every chunk a file names is stored (a guard: every queued item is stored or the run already ended).
+    for (const f of files) for (const n of f.chunks) if (!(n in stored)) return poolEnd('weekly', 'a chunk the manifest names has no stored key');
+    // 3. The distinct pool names fit one manifest, before a seal is spent (uploadManifest would refuse it only after).
+    const poolList = Object.keys(stored);
+    if (poolList.length > pos(deps.maxPoolPerManifest, MAX_POOL_PER_MANIFEST)) return poolEnd('weekly', TOO_MANY_POOL_WHY);
+    // 4. A bucket is known: the manifest goes to the pool chunks' bucket.
+    if (!state.pool.bucketPrefix) return poolEnd('weekly', NO_BUCKET_WHY);
+    // 5. The pending demotions re-gated before the manifest grant (D2), roomLeft first whenever a full figure arrived,
+    //    with nothing pending too (as poolFlush judges it).
+    if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', POOL_ROOM_WHY);
+    roomDue = false;
+    if (pendingDem.length) {
+      const rs = await poolRegate('walk', pendingDem, 0);
+      if (rs) return rs;
+    }
+    pendingDem = null;
+    // 6. The manifest (P1): the weekly shape with the pool naming key and pool keys only; nothing from the index.
+    let poolObjects = {};
+    for (const n of poolList) poolObjects[n] = stored[n].key;
+    let pm = { format: FORMAT, takenAt: new Date(t).toISOString(), namingKeyId: namingKeyIdOf(poolNamingKey), namingKey: poolNamingKey.toString('base64'),
+      files, objects: poolObjects, redacted, skipped, skippedNotListed: skippedExtra };
+    if (proofKey !== undefined) pm.memberProof = memberProof(proofKey, ctx, crypto.createPublicKey(deviceKey));
+    const poolHash = poolContentHash(ctx, memberPk, pm.namingKeyId, pm);
+    // 7. Sealed as the weekly one is, then the manifest, its objects and the files released (the count kept).
+    let poolSealedHere = null;
+    let sealedP = await sealOffThread(memberPk, deviceKey, ctx, pm, Object.assign({ report: (how, why) => { poolSealedHere = how === 'here' ? why : null; } },
+      deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {}));   // sealWorkerFile: tests only
+    pm = null; poolObjects = null;
+    const fileCount = files.length;
+    files.length = 0;
+    // 8. D3: four grant asks at most, each of which a replay can charge twice, must fit the worst case before the first.
+    //    No roomLeft here: step 5's cannot pass where this one would fail (the manifest reaches it only through worstCase).
+    const size = sealedP.length;
+    if (run.charge.bytes + 2 * (MAX_REGRANTS + 1) * size > run.worstCase.bytes) return poolEnd('budget', MANIFEST_BYTES_WHY);
+    // 9. The caller keeps its manifest request count on disk first; a refusal ends the pool run, never fails it.
+    if (typeof deps.beforeManifest === 'function' && (await deps.beforeManifest(added, state.bucket)) !== true) {
+      return poolEnd('weekly', 'this computer could not keep the backup state, so no manifest was asked for');
+    }
+    // 10. The grant and PUT: each counted ask charged the size, and again when its first delivery was refused replayed.
+    const dPool = Object.assign({}, deps, {
+      onManifestAsk: () => { deps.onManifestAsk(); run.charge.bytes += size; },
+      onManifestReplay: () => { run.charge.bytes += size; } });
+    // uploadManifest takes the earliest lock of the chunks as its floor: the lowest PROVED lock (parent section 3).
+    const m = await putManifest(dPool, sealedP, { bucket: state.pool.bucketPrefix, chunks: Object.values(stored), epoch: ctx.epoch, snapshot: ctx.snapshot, poolCount: poolList.length });
+    if (!m || m.ok !== true) {
+      const why = `the manifest could not be uploaded: ${(m && m.because) || 'no answer'}`;
+      const code = m && typeof m.code === 'string' && m.code ? { code: m.code } : {};
+      if (poolListsUsedUp(m)) return poolEnd('poolLists', why, code);
+      if (m && m.code === 'backup_pool_off') return poolEnd('poolOff', why, code);
+      if (m && m.otherBucket) return poolEnd('moved', why, { moved: 'bucket' });
+      if (m && m.otherEpoch !== undefined) return poolEnd('moved', why, { moved: 'epoch' });
+      if (m && m.code && STATE_CODES.has(m.code)) return poolEnd('member', why, code);
+      const tNow = now();
+      if (m && m.outlastsChunks && usable(tNow) && periodOf(tNow) !== periodOf(t)) return poolEnd('newPeriod', why, { newPeriod: true });
+      return poolEnd('weekly', why, Object.assign(code, m && m.unsure ? { unsure: m.unsure } : {}));
+    }
+    // The key check, with the pool owner (the index's owner can differ).
+    const pmk = keyOf(m.key) || (ownerOf(m.key) !== poolOwner ? 'under another account path' : null);
+    if (pmk && periodOnly(m.key) && ownerOf(m.key) === poolOwner) {
+      return fail(`the manifest was stored under a key ${pmk} (a period boundary passed as it was granted): start again in the new period`,
+        { chargedPeriod: periodOfKey(m.key), pool: { end: 'newPeriod', fallThrough: true, reason: 'failure', newPeriod: true, grantSpent: true } });
+    }
+    if (pmk) return poolEnd('weekly', `the manifest was stored under a key that is not this snapshot's (${pmk})`, { grantSpent: true });
+    const manifestKey = m.key;
+    stored = null; sealedP = null;
+    // 11. The pending record (D4, memory only), then the list; every end after it clears the record.
+    const table = pin.table;
+    table.setPending({ manifestKey, period: ctx.period, epoch: ctx.epoch, memberKeyId: mkid, bucket: state.pool.bucketPrefix, names: poolList, poolCount: poolList.length });
+    try {
+      const sendList = typeof deps.poolSendList === 'function' ? deps.poolSendList : sendPoolList;
+      const lr = await sendList({ macRequest: deps.macRequest, fetch: deps.fetch, now, poolExtendPass: deps.poolExtendPass }, table, { manifestKey, names: poolList },
+        { owner: poolOwner, epoch: ctx.epoch, floorMs: ctxManifestLock }, run, { lastRem: pairCopy(lastRem), lastAt: pairCopy(lastAt), bucketPrefix: state.pool.bucketPrefix });
+      // From every answer, before any branch (as the walk's pass, section 6 "The caller's read").
+      for (const n of Array.isArray(lr && lr.demoted) ? lr.demoted : []) state.pool.demotedNames.add(n);
+      if (!lr || lr.ok !== true) { const e = calleeEnd(lr, POOL_LIST_ENDS); return poolEnd(e, (lr && lr.because) || 'the pool list gave no answer', poolStopFields(lr, e)); }
+      if (lr.complete !== true) return poolEnd('abandon', 'the pool list answered without completing');
+      // 12. COMPLETE: the table writes, in memory (section 7; d compacts and writes the state file). A throw in them
+      //     keeps the answer ok: the manifest and its list are complete on the relay.
+      table.setPending(null);
+      let statsWritten = true;
+      try {
+        table.setManifestNames(poolList);
+        const entries = state.statEntriesDropped || !Array.isArray(state.statEntries) ? [] : state.statEntries;
+        for (const e of entries) table.setStat(e);
+        // A listed file with no entry this run loses an old entry whose stat differs from the listing; an unchanged one
+        // keeps it (a run with no known-secrets tag writes no entries and must not wipe a cache that is still right).
+        const entered = new Set(entries.map((e) => e.path));
+        for (const f of listed.files) {
+          if (entered.has(f.path)) continue;
+          const old = table.statOf(f.path);
+          if (old && (String(old.size) !== String(f.size) || String(old.mtimeNs) !== String(f.mtimeNs) || String(old.ctimeNs) !== String(f.ctimeNs) || String(old.ino) !== String(f.ino))) table.dropStat(f.path);
+        }
+      } catch { statsWritten = false; }
+      // D9: a stored snapshot's answer (backuprun, withRun and personalbackup read it as one), poolNames left out.
+      return Object.assign({ ok: true, manifestKey, sealedHash: poolHash, files: fileCount, skipped: skipped.length + skippedExtra, skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket },
+        poolSealedHere ? { sealedInProcess: poolSealedHere } : {}, { pool: { end: 'complete', fallThrough: false, reason: null, poolCount: poolList.length, statsWritten } });
+    } finally { table.setPending(null); }
   }
   // The weekly manifest, built only here: pool mode never builds or signs it.
   const manifest = {
@@ -1736,4 +1865,6 @@ module.exports = {
   handoverContext,
   indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES, POOL_BATCH_ITEMS,
   poolAnswer,   // exported for its unit check (C17): no reachable ending today carries a key outside the named flags
+  // kosmos#10544 c3a2: exported for C1 (the two hashes) and for the checks that assert a stop's exact sentence.
+  poolContentHash, contentHash, TOO_MANY_POOL_WHY, NO_BUCKET_WHY, MANIFEST_BYTES_WHY,
 };

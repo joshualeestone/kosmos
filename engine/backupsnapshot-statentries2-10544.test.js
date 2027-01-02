@@ -252,15 +252,17 @@ test('keepKeys changed through a NAMED root unpredicts the file; the same keepKe
   } finally { w.done(); }
 });
 
-test('loading backupsnapshot, backuppoolpredict, backuppoolwalk and backuppoolextend loads neither backuppooltable nor backupstate nor store', () => {
+test('loading backupsnapshot, backuppoolpredict, backuppoolwalk, backuppoolextend and backuppoollist loads neither backuppooltable nor backupstate nor store', () => {
   // kosmos#10544 c2c (plan poolmode-10544 section 11): backupsnapshot now requires the walk and the extend pass at its top.
+  // c3a2: and backuppoollist, the manifest phase's list sender.
   const out = execFileSync(process.execPath, ['-e', `
     require(${JSON.stringify(path.join(__dirname, 'backupsnapshot.js'))});
     require(${JSON.stringify(path.join(__dirname, 'backuppoolpredict.js'))});
     require(${JSON.stringify(path.join(__dirname, 'backuppoolwalk.js'))});
     require(${JSON.stringify(path.join(__dirname, 'backuppoolextend.js'))});
+    require(${JSON.stringify(path.join(__dirname, 'backuppoollist.js'))});
     const loaded = Object.keys(require.cache).map((p) => require('path').basename(p));
-    console.log(JSON.stringify([['backupsnapshot.js', 'backuppoolwalk.js', 'backuppoolextend.js'].every((n) => loaded.includes(n)), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8', timeout: 60000 });
+    console.log(JSON.stringify([['backupsnapshot.js', 'backuppoolwalk.js', 'backuppoolextend.js', 'backuppoollist.js'].every((n) => loaded.includes(n)), ['backuppooltable.js', 'backupstate.js', 'store.js'].filter((n) => loaded.includes(n))]));`], { encoding: 'utf8', timeout: 60000 });
   assert.deepEqual(JSON.parse(out.trim()), [true, []]);
 });
 

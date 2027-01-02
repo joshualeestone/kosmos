@@ -27,6 +27,7 @@ const EXEMPT = {
   backuppooltable: 'required lazily for statEntryOf, which only accepts or drops an entry',
   backuppoolwalk: 'it stores sealed bytes that the walk already named and sized; it never decides a file\'s bytes, names or sealed size',
   backuppoolextend: 'it extends the locks of names already decided; it reads no file bytes',
+  backuppoollist: 'it sends a stored manifest\'s pool names, already decided, and extends their locks; it reads no file bytes',   // kosmos#10544 c3a2
 };
 
 /* Every local require in a SOURCE TEXT read as if at the path asIf, quoted any of three ways, ./ or ../engine/, lazy
