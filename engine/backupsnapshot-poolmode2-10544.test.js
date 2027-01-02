@@ -1464,9 +1464,15 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
 }));
 
 /* kosmos#10544 c3a3 (section 8): the tests-only deps.memoryAt seams M2 reads. M2a: a complete run with a recording hook
-   records exactly the five points, once each, in the phase's order (a removed or moved site goes red). M2b: the same
-   tree with no hook answers the same (a site that changed the answer goes red). askedAt is a clock reading and
-   manifestKey comes from the bucket's counter, so both are left out. */
+   records exactly the five points, once each, in the phase's order (a removed site, or one moved across another, goes
+   red), and the hook checks the state each point's position implies (code round 1 W1): at upload-before-ask no manifest
+   grant asked yet and uploadManifest's own copy already taken (the hook zeroes the caller's sealed buffer, and the
+   stored manifest must still be the sealed bytes); at after-batches no /manifest-pool call yet; at
+   after-manifest-names the table already holds the manifest's names. The two sites inside sealOffThread reach no test
+   observable, so M2c reads the source: each sits on the line straight after its anchor (section 8's "right after").
+   M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
+   the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
+   out. */
 const M2_POINTS = ['after-stringify', 'after-post', 'upload-before-ask', 'after-batches', 'after-manifest-names'];
 const M2_LEAVE_OUT = new Set(['askedAt', 'manifestKey']);
 function withoutClock(v) {
@@ -1483,13 +1489,53 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
   const k = keys();
   try {
     const reset = keepOf(b);   // taken before the first run: the second run's PUTs must not 412 on the first's and rotate
-    const seen = [];
-    const r1 = await take(k, w, await newTable(), relay(b), {}, { memoryAt: (point) => { seen.push(point); } });
+    const names = [...new Set(['a/1.txt', 'a/2.txt', 'a/3.txt'].map((rel) => nameOfFile(k, w, rel)))].sort();
+    // The observables the positions are checked by: manifest grants asked, the caller's sealed buffer, the relay's calls.
+    const seam = { asks: 0, sealed: null };
+    const around = { onManifestAsk: () => { seam.asks += 1; }, uploadManifest: (dd, bytes, opts) => { seam.sealed = bytes; return up.uploadManifest(dd, bytes, opts); } };
+    const seen = [], state = [];
+    const t1 = await newTable();
+    const c1 = relay(b);
+    let saved = null;
+    const r1 = await take(k, w, t1, c1, {}, Object.assign({}, around, { memoryAt: (point) => {
+      seen.push(point);
+      if (point === 'upload-before-ask') {
+        state.push([point, seam.asks, Buffer.isBuffer(seam.sealed)]);
+        if (Buffer.isBuffer(seam.sealed)) { saved = Buffer.from(seam.sealed); seam.sealed.fill(0); }   // after the copy, this changes nothing
+      }
+      if (point === 'after-batches') state.push([point, count(c1, up.MANIFEST_POOL_ROUTE)]);
+      if (point === 'after-manifest-names') state.push([point, [...t1.manifestNames].sort()]);
+    } }));
     reached(r1); assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.deepEqual(seen, M2_POINTS, 'M2a: exactly the five points, in the phase\'s order');
+    assert.equal(names.length, 3, 'premise: three distinct pool names');
+    assert.deepEqual(state, [['upload-before-ask', 0, true], ['after-batches', 0], ['after-manifest-names', names]],
+      'M2a: no manifest grant asked at upload-before-ask, no /manifest-pool call at after-batches, the names in the table at after-manifest-names');
+    const mp = manifestPuts(b);
+    assert.equal(mp.length, 1, 'premise: one manifest PUT');
+    assert.ok(saved && saved.length > 0 && !saved.equals(Buffer.alloc(saved.length)), 'premise: the sealed bytes were saved before they were zeroed');
+    assert.ok(Buffer.from(b.stored.get(mp[0][1])).equals(saved), 'M2a: upload-before-ask reads after uploadManifest\'s copy (the stored manifest is the sealed bytes, not the zeroed buffer)');
     reset();
-    const r2 = await take(k, w, await newTable(), relay(b), {}, {});
+    const r2 = await take(k, w, await newTable(), relay(b), {}, around);
     reached(r2); assert.equal(r2.pool.end, 'complete', `${r2.pool.end}: ${r2.pool.because}`);
     assert.deepEqual(withoutClock(r2), withoutClock(r1), 'M2b: the run with no hook answers as the recording run did');
+    // Code round 1 N1: a hook that throws at every point is ignored at each site, so the run answers the same too.
+    reset();
+    let thrown = 0;
+    const r3 = await take(k, w, await newTable(), relay(b), {}, Object.assign({}, around, { memoryAt: () => { thrown += 1; throw new Error('a reading that fails'); } }));
+    assert.equal(thrown, M2_POINTS.length, 'premise: the throwing hook was called at every point');
+    assert.deepEqual(withoutClock(r3), withoutClock(r1), 'M2b: a hook that throws changes no answer');
   } finally { w.done(); }
 }));
+test('c3a3 M2c memoryAt: the two sealOffThread sites each sit on the line straight after their anchor', () => {
+  const lines = fs.readFileSync(path.join(__dirname, 'backupsnapshot.js'), 'utf8').split('\n');
+  const siteAfter = [
+    ["opts.memoryAt('after-stringify')", 'try { json = JSON.stringify(manifest, sealable); }'],
+    ["opts.memoryAt('after-post')", 'json = null;   // not held past the post'],
+  ];
+  for (const [site, anchor] of siteAfter) {
+    const idx = lines.flatMap((l, i) => (l.includes(site) ? [i] : []));
+    assert.equal(idx.length, 1, `${site}: exactly one line`);
+    assert.ok(idx[0] > 0 && lines[idx[0] - 1].trim().startsWith(anchor), `${site}: straight after "${anchor}" (found after "${idx[0] > 0 ? lines[idx[0] - 1].trim() : ''}")`);
+  }
+});
