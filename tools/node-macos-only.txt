@@ -128,6 +128,8 @@ engine/find-9488.test.js
 engine/installroot-6713.test.js
 # 2, 0
 engine/machinecost-7978.test.js
+# 1, 0 (kosmos#10826, listed by reading: its one test of the real model read runs only on a Mac)
+engine/macmodel-10826.test.js
 # 1, 0
 engine/muserun.sealed-9817.test.js
 # 13, 0
