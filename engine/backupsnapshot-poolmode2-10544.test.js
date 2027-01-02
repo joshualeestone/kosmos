@@ -1468,8 +1468,14 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    red), and the hook checks the state each point's position implies (code round 1 W1): at upload-before-ask no manifest
    grant asked yet and uploadManifest's own copy already taken (the hook zeroes the caller's sealed buffer, and the
    stored manifest must still be the sealed bytes); at after-batches no /manifest-pool call yet; at
-   after-manifest-names the table already holds the manifest's names. The two sites inside sealOffThread reach no test
-   observable, so M2c reads the source: each sits on the line straight after its anchor (section 8's "right after").
+   after-manifest-names the table already holds the manifest's names and no stat entry yet (code round 2 W3). Those
+   states cannot see every move: the two sites inside sealOffThread reach no test observable, and uploadManifest's key
+   sets and sendPoolList's batches are locals no test can read. So M2c reads the source (code round 2 W1, W2, N1, N4):
+   each of the five sites is a call line of its own (not a comment), once, with the exact neighbours section 8 names:
+   after-stringify straight after the stringify, after-post straight after `json = null;` which is straight after the
+   postMessage, upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches
+   straight after poolBatchesOf, after-manifest-names straight after setManifestNames. A move of any site, even one
+   line, goes red; so does a reformat of a neighbour line (the safe direction).
    M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
    the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
    out. */
@@ -1504,13 +1510,14 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
         if (Buffer.isBuffer(seam.sealed)) { saved = Buffer.from(seam.sealed); seam.sealed.fill(0); }   // after the copy, this changes nothing
       }
       if (point === 'after-batches') state.push([point, count(c1, up.MANIFEST_POOL_ROUTE)]);
-      if (point === 'after-manifest-names') state.push([point, [...t1.manifestNames].sort()]);
+      if (point === 'after-manifest-names') state.push([point, [...t1.manifestNames].sort(), t1.statOf('a/1.txt')]);
     } }));
     reached(r1); assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.deepEqual(seen, M2_POINTS, 'M2a: exactly the five points, in the phase\'s order');
     assert.equal(names.length, 3, 'premise: three distinct pool names');
-    assert.deepEqual(state, [['upload-before-ask', 0, true], ['after-batches', 0], ['after-manifest-names', names]],
-      'M2a: no manifest grant asked at upload-before-ask, no /manifest-pool call at after-batches, the names in the table at after-manifest-names');
+    assert.ok(t1.statOf('a/1.txt'), 'premise: the run writes a stat entry for a/1.txt (so its absence at after-manifest-names means something)');
+    assert.deepEqual(state, [['upload-before-ask', 0, true], ['after-batches', 0], ['after-manifest-names', names, null]],
+      'M2a: no manifest grant asked at upload-before-ask, no /manifest-pool call at after-batches, the names in the table and no stat entry yet at after-manifest-names');
     const mp = manifestPuts(b);
     assert.equal(mp.length, 1, 'premise: one manifest PUT');
     assert.ok(saved && saved.length > 0 && !saved.equals(Buffer.alloc(saved.length)), 'premise: the sealed bytes were saved before they were zeroed');
@@ -1527,15 +1534,36 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
     assert.deepEqual(withoutClock(r3), withoutClock(r1), 'M2b: a hook that throws changes no answer');
   } finally { w.done(); }
 }));
-test('c3a3 M2c memoryAt: the two sealOffThread sites each sit on the line straight after their anchor', () => {
-  const lines = fs.readFileSync(path.join(__dirname, 'backupsnapshot.js'), 'utf8').split('\n');
-  const siteAfter = [
-    ["opts.memoryAt('after-stringify')", 'try { json = JSON.stringify(manifest, sealable); }'],
-    ["opts.memoryAt('after-post')", 'json = null;   // not held past the post'],
+test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, between the neighbours section 8 names', () => {
+  const files = new Map();
+  const linesOf = (f) => { if (!files.has(f)) files.set(f, fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n').map((l) => l.trim())); return files.get(f); };
+  const once = (f, lines, text) => {
+    const idx = lines.flatMap((l, i) => (l.includes(text) ? [i] : []));
+    assert.equal(idx.length, 1, `${f}: exactly one line with "${text}"`);
+    return idx[0];
+  };
+  // above / below: the trimmed lines straight above (nearest first) and straight below must start so; after: a line
+  // that must occur once, somewhere above the site.
+  const sites = [
+    { f: 'backupsnapshot.js', site: "opts.memoryAt('after-stringify')", above: ['try { json = JSON.stringify(manifest, sealable); }'] },
+    { f: 'backupsnapshot.js', site: "opts.memoryAt('after-post')", above: ['json = null;', 'w.postMessage('] },
+    { f: 'backupupload.js', site: "deps.memoryAt('upload-before-ask')", below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
+    { f: 'backuppoollist.js', site: "deps.memoryAt('after-batches')", above: ['const batches = up.poolBatchesOf(names);'] },
+    { f: 'backupsnapshot.js', site: "deps.memoryAt('after-manifest-names')", above: ['table.setManifestNames(poolList);'] },
   ];
-  for (const [site, anchor] of siteAfter) {
-    const idx = lines.flatMap((l, i) => (l.includes(site) ? [i] : []));
-    assert.equal(idx.length, 1, `${site}: exactly one line`);
-    assert.ok(idx[0] > 0 && lines[idx[0] - 1].trim().startsWith(anchor), `${site}: straight after "${anchor}" (found after "${idx[0] > 0 ? lines[idx[0] - 1].trim() : ''}")`);
+  for (const s of sites) {
+    const lines = linesOf(s.f);
+    const at = once(s.f, lines, s.site);
+    const what = `${s.f} ${s.site}`;
+    assert.ok(lines[at].startsWith('if (typeof '), `${what}: a call line, not a comment ("${lines[at]}")`);
+    (s.above || []).forEach((a, k) => {
+      const got = at - 1 - k >= 0 ? lines[at - 1 - k] : '';
+      assert.ok(got.startsWith(a), `${what}: line ${k + 1} above starts "${a}" (found "${got}")`);
+    });
+    (s.below || []).forEach((a, k) => {
+      const got = at + 1 + k < lines.length ? lines[at + 1 + k] : '';
+      assert.ok(got.startsWith(a), `${what}: line ${k + 1} below starts "${a}" (found "${got}")`);
+    });
+    if (s.after) assert.ok(once(s.f, lines, s.after) < at, `${what}: after "${s.after}"`);
   }
 });
