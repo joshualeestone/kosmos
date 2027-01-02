@@ -252,11 +252,11 @@ const SAID = 'the extend pass: a sentence of its own';
 const staleOnce = (ks) => { const seen = new Map(); return (n, body, k) => { if (!ks.includes(k)) return null; seen.set(k, (seen.get(k) || 0) + 1); return seen.get(k) === 1 ? STALE() : null; }; };
 
 /* (d) and its sub-arms: a stub pass, so the fake relay is never reached for /extend. */
-async function stubArm(answerOf) {
+async function stubArm(answerOf, sendDeps) {
   const h = await harness({ stale: new Set([2]) });
   let stubCalls = 0;
   try {
-    const r = await h.send({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return answerOf(predicted.slice(), h); } });
+    const r = await h.send(Object.assign({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return answerOf(predicted.slice(), h, deps); } }, sendDeps || {}));
     assert.equal(stubCalls, 1, 'premise: the stub pass was called once');
     counts(h, 2, []);
     assert.equal(r.ok, false);
@@ -413,9 +413,16 @@ test('C6 (h): the list\'s own weekly ends: names poolBatchesOf refuses (no reque
 test('C6 (i): a pass end outside the pass ends (abandon), or no answer, reads as weekly', async () => {
   const r = await stubArm((asked) => ({ ok: false, end: 'abandon', because: SAID, asked, demoted: [] }));
   assert.equal(r.end, 'weekly', r.because);
-  const r2 = await stubArm(() => null);
+  let h2 = null;
+  let seen = null;
+  const fetch = async () => { throw new Error('not to be fetched'); };
+  const now = () => 0;
+  const r2 = await stubArm((asked, h, deps) => { h2 = h; seen = deps; return null; }, { fetch, now });
   assert.equal(r2.end, 'weekly');
   assert.equal(r2.because, 'the stale extend gave no answer');
+  assert.equal(h2.run.charge.objects, 900, 'an answer with no asked gives nothing back: all 900 stay charged');
+  assert.equal(seen.fetch, fetch, 'the forced pass gets the list\'s fetch');
+  assert.equal(seen.now, now, 'the forced pass gets the list\'s now');
 });
 
 test('C6 (j): a pass that asked nothing adopts no figure, so a small figure on it does not stop the next batch\'s pass', async () => {
@@ -429,6 +436,28 @@ test('C6 (j): a pass that asked nothing adopts no figure, so a small figure on i
     assert.equal(stubCalls, 2, 'batch 2 still got its pass, judged on the figure it started with');
     assert.equal(r.ok, true, r.because);
     assert.equal(r.complete, true);
+  } finally { await h.close(); }
+  // The real extendPass leaves remaining out when it asks nothing: an absent figure is not a partial one.
+  const h2 = await harness({ poolAnswer: staleOnce([1, 2]) });
+  try {
+    let stubCalls = 0;
+    const r = await h2.send({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return stubCalls === 1 ? { ok: true, asked: [], demoted: [] } : { ok: true, asked: predicted.slice(), demoted: [] }; } });
+    assert.equal(stubCalls, 2);
+    assert.equal(r.ok, true, r.because);
+    assert.equal(r.complete, true);
+  } finally { await h2.close(); }
+});
+
+test('C6 (l): the forced pass gets weeklyCost: too little left after its first /extend stops it before the second (500 charged)', async () => {
+  const h = await harness({ stale: new Set([2]), extendRemaining: { objects: 405, bytes: 2 ** 45 } });
+  try {
+    premiseBefore(h, 2);
+    const r = await h.send();
+    counts(h, 2, [500]);
+    assert.equal(r.ok, false);
+    assert.equal(r.end, 'budget', r.because);
+    assert.match(r.because, /too little left for the next batch/);
+    assert.equal(h.run.charge.objects, 500);
   } finally { await h.close(); }
 });
 
