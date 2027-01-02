@@ -491,8 +491,9 @@ carried naming key and reads each chunk at its pool key.
     otherwise, as from a stub `poolExtendPass` that names none), so a full `remaining` adopted at read order step 5 has its lastAt taken
     AFTER that charge. The charge and roomLeft tests before the pass are unchanged (`+ batch.length`, one object a
     name): a replay is known only after the pass, and it is charged then, so the Mac's charge never under-states the
-    relay's for anything c3a adds. The charge may then pass `run.worstCase.objects`; a later batch's forced pass ends
-    `budget` on its own charge test, and on an end with no later check the fallback's room rests on slice d's worst
+    relay's for anything c3a adds. The charge may then pass `run.worstCase.objects`; a later batch's pass ends
+    `budget` before any /extend (roomLeft is judged first, and where it passes the charge test `charge + batch >
+    worstCase` fails), and on an end with no later check the fallback's room rests on slice d's worst
     case reserving for replays (D3's fourth premise). When no /extend is replayed, `replayed` is empty and every
     arithmetic is as before: C6's shared numbers, C6b's and C8b's (poolfake answers no `replayed`), unchanged. The walk's
     pass (backupsnapshot.js:1218) ignores the new field (D3's fourth premise). No test compares an extendPass answer
@@ -500,8 +501,8 @@ carried naming key and reads each chunk at its pool key.
     Rejected: doubling the pre-pass charge test to `+ 2 * batch.length`, which would change the arithmetic of every
     existing forced-pass arm and end runs that no replay touches. D3 rejected "record it for d" because it left a
     real 429 on the fallback; here that argument is met only in part, and this is D7's weakest premise (review round
-    15 N4): the excess past the worst case is bounded by one batch per forced pass, it matters only on an end after
-    one (a later batch's pass ends `budget` on its own charge test), and on such an end the fallback's room rests on
+    15 N4): the excess past the worst case is at most one batch in all (after any overshoot no later pass can start),
+    it matters only on an end after one (a later batch's pass ends `budget` before any /extend), and on such an end the fallback's room rests on
     slice d's worst case reserving for replays. Its `demoted` names go
     into sendPoolList's failing answer's `demoted` whatever branch decides (c2c section 2: every extend answer counts;
     the walk joins them at :1224-1226, ahead of its end tests). sendPoolList has no `state` (its parameters, section
@@ -990,7 +991,12 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   /extend calls (500 and 400 names) carry exactly batch 2's names, every retention PUT is sent, batch 2 is sent again
   with recordedBefore 900, and sendPoolList answers `{ ok: true, complete: true }`. (Through takeSnapshot, "the run
   completes and `pool.charge.objects` rose by 900" is C6b, c3a2.) The macRequest is the test's: it answers
-  /manifest-pool by the fake's rule below and hands /extend to poolfake's coordinator (section "PRs", c3a1). What
+  /manifest-pool by the fake's rule below and hands /extend to poolfake's coordinator (section "PRs", c3a1). The
+  counts (review round 16 W, owner's call): the "after" premise below is the MAIN ARM's only (arm (g) and arm (c)'s 900
+  control share it); EVERY arm states its own /manifest-pool count and its own /extend count (at the coordinator, and
+  at the test's macRequest where the two differ), derived from extendPass (backuppoolextend.js:177-259), the read
+  order (section 6) and poolfake (:91, :136-141). An arm that stated none would inherit the main arm's, which reds
+  correct code on every arm that ends before the resend. What
   that coordinator and bucket must hold, or the forced pass cannot extend and the main arm cannot complete (review
   round 9 W1, the reviewer's fix): poolfake's /extend answers `unknown` for a name not in its `rows`
   (poolfake :136), and its bucket answers a RETENTION PUT on a key it does not store 404 NoSuchKey (:58); either way
@@ -1004,17 +1010,21 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   1000 } }`. The numbers, so the arms can be checked by hand: the forced pass's charge test is `0 + 900 <= 1000`;
   its roomLeft is `100000 - (0 - 0) >= 10 + max(0, 1000 - 0)` for objects and `2 ** 50 >= 1000 + 2 ** 30` for bytes;
   between its two /extend calls batchFits reads the first answer's figure, `100000 - 400 >= 10`. Premise assertion
-  before the run (Reaching the phase): every name of batch 2 is in `c.rows` and `b.stored`; premise after it: the
-  test's macRequest saw /manifest-pool at least three times (batch 1, batch 2, its resend) and the coordinator saw
-  exactly two /extend calls with zero `unknown` names. Arm (e) rewrites its second /extend answer's figure in the
+  before the run (Reaching the phase): every name of batch 2 is in `c.rows` and `b.stored`; premise after it, the
+  main arm's (and (g)'s and (c)'s 900 control's): the test's macRequest saw /manifest-pool exactly three times
+  (batch 1, batch 2, its resend; the resend is the last batch and answers `complete`, section 5, so there is no
+  fourth; it read "at least three" until round 16) and the coordinator saw exactly two /extend calls in all (500 and
+  400 names) with zero `unknown` names. Arm (e) rewrites its second /extend answer's figure in the
   test's macRequest, and arm (f) replaces `extendRemaining` and `run.worstCase.objects` with its own figures (below;
   review round 10 B1 and N1); every other arm keeps these. Arms: (a)
   one name answered `unknown` in the forced pass: end abandon, that name a CANDIDATE in the table, the answer's
   `demoted` that one name. The name N (a batch 2 name) is put in the coordinator's `gone` set, `coordinator(b, {
   ..., gone: new Set([N]) })` (poolfake :87; /extend answers a gone name `unknown`, :136; a row stays in `rows`, and
   `gone` is emptied only by a grant, :106, which the forced pass never asks), so the shared premise becomes, for
-  (a): every batch 2 name in `c.rows` and `b.stored` and N alone in `gone`, and after the run at least one /extend
-  call, exactly one `unknown` name in all, N, and /manifest-pool seen exactly twice (batch 1 and batch 2, no resend:
+  (a): every batch 2 name in `c.rows` and `b.stored` and N alone in `gone`, and after the run exactly two /extend
+  calls at the coordinator (500 and 400 names: an `unknown` name is demoted and the pass goes on,
+  backuppoolextend.js:209, and batchFits between the calls reads `100000 - 400 >= 10`, :246-247; it read "at least
+  one" until round 16), exactly one `unknown` name in all, N, and /manifest-pool seen exactly twice (batch 1 and batch 2, no resend:
   read order step 3 abandons before it; the shared "at least three" would red correct code, review round 13 N2)
   (review round 12 B1: on the shared premise, every name in rows and
   zero unknowns, the arm had no way to answer one name unknown); (b) a second stale: end
@@ -1026,15 +1036,22 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   rule below (review round 12 B1: under that rule the forced pass extends all of batch 2, so the resend is recorded,
   the list completes, and no second stale ever happens): the test's macRequest answers batch 2 backup_pool_stale on
   EVERY /manifest-pool call whatever /extend saw. Its premise replaces the shared one after the run: the test's
-  macRequest saw /manifest-pool for batch 2 exactly twice (the first send and the resend) and the coordinator saw
-  exactly two /extend calls (the forced pass), zero `unknown`; (c) `run.worstCase.objects` 899, one short of the
-  charge (0) plus 900: end budget with `because === STALE_CHARGE_WHY` and ZERO /extend calls (CONTROL: 900 sends the
-  two /extend calls); (d) `deps.poolExtendPass` stubbed to answer `{ ok: true, asked: <batch 2>,
+  macRequest saw /manifest-pool for batch 2 exactly twice (the first send and the resend), exactly three times in all
+  (batch 1 once, recorded), and the coordinator saw exactly two /extend calls in all (the forced pass), zero
+  `unknown`; its demote sub-arms (throwing, rejecting) state the same counts, since table.demote runs only after the
+  second stale; (c) `run.worstCase.objects` 899, one short of the
+  charge (0) plus 900: end budget with `because === STALE_CHARGE_WHY` and ZERO /extend calls, /manifest-pool
+  exactly twice (batch 1, batch 2; roomLeft `100000 >= 10 + 899` passes first, the charge test `0 + 900 > 899`
+  ends it before the pass, so no resend) (CONTROL: 900 sends the two /extend calls and completes, on the main arm's
+  premise: /manifest-pool exactly three times, two /extend calls, zero `unknown`); (d) `deps.poolExtendPass` stubbed to answer `{ ok: true, asked: <batch 2>,
   demoted: [], remaining: <a full figure>, bucketPrefix: <another prefix> }`: end `moved`, moved: 'bucket', batch 2
-  not sent again (through the fake relay this arm could not go red: the real askExtend already refuses another
+  not sent again; its counts: /manifest-pool exactly twice, the stub called exactly once, zero /extend calls at the
+  coordinator (the stub sends none), and arms (d'), (d'') and (d''') below state the same three counts (it is a stub because through the fake relay this arm could not go red: the real askExtend already refuses another
   bucket, backupupload.js:786, `otherBucket: true`, and extendPass ends on that itself, so sendPoolList's own test
   would never be reached; review round 4 W2); (e) the partial `remaining` (a count null) on the LAST of the two
-  /extend answers (the 400-name one): end `budget`. poolfake's `extendRemaining` is ONE value for every /extend answer
+  /extend answers (the 400-name one): end `budget`, with /manifest-pool exactly twice (no resend: read order step
+  4 ends it) and exactly two /extend calls at the coordinator (the pass is over after the second, so batchFits,
+  backuppoolextend.js:246-247, never reads the partial figure, and extendPass answers ok). poolfake's `extendRemaining` is ONE value for every /extend answer
   (poolfake :141), so it cannot give the two calls different figures: the test's own macRequest (which hands /extend
   to the coordinator, above) counts the /extend calls and on the second rewrites the coordinator's answer's
   `data.remaining` to `{ objects: null, bytes: 2 ** 45 }` before returning it, the first passing through unchanged
@@ -1058,24 +1075,27 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   900)`, 500 < 1110, FAIL: end `budget`, STALE_ROOM_WHY, zero /extend for batch 2. Under M-f (`fig` left ample)
   batch 2's roomLeft is `100000 - (900 - 0) >= 10 + 1100`, 99100 >= 1110, pass (bytes `2 ** 50 - 0 >= 1000 + 2 **
   30`, pass), its /extend answers 500 again, batchFits `500 - 400 >= 10` passes, batch 2 is resent and recorded and
-  the list completes: red. Premises (Reaching the phase): the test's macRequest saw /manifest-pool for batch 1,
-  its resend and batch 2; the coordinator saw exactly two /extend calls in all (batch 1's), zero naming a batch 2
-  name. Mutants, one per arm:
+  the list completes: red. Premises (Reaching the phase): the test's macRequest saw /manifest-pool exactly three
+  times (batch 1, its resend, batch 2; batch 2's pass ends before any resend); the coordinator saw exactly two
+  /extend calls in all (batch 1's), zero naming a batch 2 name. Mutants, one per arm:
   M-d, sendPoolList without its other-bucket test (step 2 of the read order), red on (d): the stub pass sends no
   /extend to the fake, so by the fake's rule the resent batch 2 is stale again and the list ends `abandon` with 900
   demotions, not `moved` (review round 5 N1; the earlier "which completes" was wrong); M-e,
   without its partial-figure test (step 4), red on (e), which completes on the older figure; M-f, the adopted figure
   not kept (`fig` left unchanged after a forced pass), red on (f), which completes on the ample figure; M-order, step
   2 before step 1, red on an extra arm (d') whose stub answers `ok: false` with
-  an access end AND another bucketPrefix, which must end `access`, not `moved` (review round 4 W1). Arm (d'') (review
+  an access end AND another bucketPrefix, which must end `access`, not `moved` (review round 4 W1); its counts are
+  (d)'s: /manifest-pool exactly twice, the stub once, zero /extend at the coordinator. Arm (d'') (review
   round 8 N2; the code moved to its own stub, review round 9 N2, since the real extendPass answers a move with code
   null, backuppoolextend.js:128-129): `deps.poolExtendPass` stubbed to answer `{ ok: false, end: 'moved', moved:
   'bucket', code: null, because: <a sentence>, asked: <batch 2>, extended: [], demoted: [] }`: sendPoolList answers
-  `ok: false`, end `moved`, `moved: 'bucket'` and that because, copied from the callee (read order step 1). Mutant:
+  `ok: false`, end `moved`, `moved: 'bucket'` and that because, copied from the callee (read order step 1), with
+  (d)'s counts (/manifest-pool exactly twice, the stub once, zero /extend at the coordinator). Mutant:
   step 1 copying the end but not `moved`, red (C8b's moved arm through takeSnapshot would then read `pool.moved`
   undefined). Arm (d'''), the code copy on an access-shaped stub, as endOf answers an access fault with the relay's
   code: `{ ok: false, end: 'access', code: <a relay code in none of endOf's sets>, because: <a sentence>, asked: <batch
-  2>, extended: [], demoted: [] }`: sendPoolList answers end `access` with that code and because. Mutant: step 1 not
+  2>, extended: [], demoted: [] }`: sendPoolList answers end `access` with that code and because, with (d)'s counts
+  (/manifest-pool exactly twice, the stub once, zero /extend at the coordinator). Mutant: step 1 not
   copying `code`, red on (d''').
   The fake's rule, stated so the control can go red: it answers backup_pool_stale
   for each STALE batch until it has seen /extend calls naming every name of that batch, then records it. The stale
@@ -1090,8 +1110,8 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   replayed refusal `{ ok: false, because: 'replayed', refusal: { status: 401, code: 'replayed' } }` (the relay's
   answer, `ApiError::unauthorized(REPLAYED_SENTENCE)` in auth.rs `verify_mac_request_once` at ba024b3fe6, :161; the
   shape of backuppoolextend-10544.test.js:159; askSigned keys on the code alone, backupupload.js:1053; review round 15 N3) without handing it on, and hands each re-signed delivery to the coordinator.
-  The fake's rule counts only the deliveries handed on. Premise after the run: the test's macRequest saw four /extend
-  deliveries, two refused `replayed`, and the coordinator saw exactly two /extend calls (500 and 400 names) with zero
+  The fake's rule counts only the deliveries handed on. Premise after the run: the main arm's (/manifest-pool exactly
+  three times), and the test's macRequest saw four /extend deliveries, two refused `replayed`, and the coordinator saw exactly two /extend calls (500 and 400 names) with zero
   `unknown`. Its numbers: the charge test `0 + 900 <= 1000` and roomLeft are the main arm's (they run before the
   pass); after it, asked 900 and replayed 900, so `run.charge.objects` is `0 + 900 + 900 = 1800`, 2 x batch; step 5
   adopts the second answer's figure with lastAt `{ objects: 1800, bytes: 0 }`; batch 2 is resent and the list
@@ -1102,9 +1122,10 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   `replayed`, its re-signed delivery answered `{ ok: false, because: <a sentence>, refusal: { status: 503 } }`: the
   pass ends `weekly` (endOf's 5xx, backuppoolextend.js:136) with asked 500 (status set) and replayed 500 (`reached`),
   so the charge is `0 + 900 - 400 + 500 = 1000` and sendPoolList answers end `weekly`. Premises (Reaching the phase;
-  review round 15 CONVENTION): the test's macRequest saw /manifest-pool for batch 2 and exactly two /extend deliveries,
-  and the coordinator saw zero /extend calls. CONTROL: the same 503 with no replay first gives `500`, with exactly
-  one /extend delivery at the test's macRequest. Mutant: extendPass pushing `replayed` only on a success, 500, red on (g').
+  review round 15 CONVENTION): the test's macRequest saw /manifest-pool exactly twice (batch 1, batch 2; a failing
+  end decides at read order step 1, so no resend) and exactly two /extend deliveries, and the coordinator saw zero
+  /extend calls (both deliveries are the test's own answers). CONTROL: the same 503 with no replay first gives `500`,
+  with /manifest-pool exactly twice, exactly one /extend delivery at the test's macRequest and zero at the coordinator. Mutant: extendPass pushing `replayed` only on a success, 500, red on (g').
   Arm (g2), the lastAt after the second charge (review round 15 W3, the reviewer's arm, figures redone): (f)'s
   shape with batches 1 AND 2 stale and the FIRST delivery of every /extend refused replayed as in (g),
   `run.worstCase.objects` 3000, `extendRemaining: { objects: 1500, bytes: 2 ** 45 }`, the ample fig. Batch 1: charge
@@ -1113,9 +1134,9 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   charge is `900 + 900 = 1800`, and step 5 adopts `{ objects: 1500, bytes: 2 ** 45 }` with lastAt `{ objects: 1800,
   bytes: 0 }`. Batch 2: charge test `1800 + 900 <= 3000`, 2700, pass; roomLeft `1500 - (1800 - 1800) >= 10 + max(0,
   3000 - 1800)`, 1500 >= 1210, pass (bytes `2 ** 45 >= 1000 + 2 ** 30`, pass); its pass charges `1800 + 900 + 900 =
-  3600` (past worstCase.objects by one batch, section 6); batch 2 is resent and the list completes. Asserts `{ ok:
+  3600` (600 past worstCase.objects, within section 6's bound of one batch in all); batch 2 is resent and the list completes. Asserts `{ ok:
   true, complete: true }` and `run.charge.objects === 3600`. Premises (Reaching the phase): the test's macRequest saw
-  /manifest-pool for both batches and their resends and eight /extend deliveries, four refused replayed; the
+  /manifest-pool exactly four times (batch 1, its resend, batch 2, its resend) and eight /extend deliveries, four refused replayed; the
   coordinator saw exactly four /extend calls. Mutant: lastAt taken BEFORE the second charge (900): batch 2's roomLeft
   is `1500 - (1800 - 900) = 600 < 1210`, end `budget` with STALE_ROOM_WHY and zero /extend for batch 2, red. (Arm (g)
   cannot see this mutant: its list completes either way, 1800; (g') ends before step 5.)
@@ -1156,16 +1177,20 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   roomLeft on the gate's figure (nothing adopted since) is `100000 - 0 >= 10 + 1000` and `2 ** 50 - (size - 0) >= 1000
   + (2 ** 30 - size)`; the gate's own roomLeft is `100000 >= 10 + 1000`, and the pass re-gate's the same, `100000 -
   (0 - 0) >= 10 + max(0, 1000 - 0)` and `2 ** 50 >= 1000 + 2 ** 30` (every name is PROVED past the floor, so the
-  walk's pass asks nothing, `asked` 0, and adopts nothing). Premises first (Reaching the phase): the stale
-  run and the abandon arm assert MANIFEST_POOL_ROUTE asked and two /extend calls (the abandon arm at least one), the
-  no-stale run MANIFEST_POOL_ROUTE asked and zero /extend calls. The stale
+  walk's pass asks nothing, `asked` 0, and adopts nothing). Premises first (Reaching the phase), each run with its
+  own counts in `routes(c)` (review round 16, the per-arm sweep; the walk sends no /extend, so every EXTEND_ROUTE is
+  the forced pass's): the stale run MANIFEST_POOL_ROUTE exactly three times (batch 1, batch 2, its resend) and
+  EXTEND_ROUTE exactly twice; the no-stale run MANIFEST_POOL_ROUTE exactly twice and EXTEND_ROUTE zero times; the
+  abandon arm MANIFEST_POOL_ROUTE exactly twice and EXTEND_ROUTE exactly twice (below; it read "at least one" until
+  round 16, but an `unknown` name does not stop the pass, backuppoolextend.js:209). The stale
   run ends `complete`, `pool.charge.objects` rose by exactly 900
   over the same run with no stale answer, and the /extend calls carry batch 2's names. Arm: one name answered
   `unknown` in the forced pass ends `abandon` with `pool.demoted` 1 and no setStat (spied). The name N (a batch 2
   name) is put in the coordinator's `gone` set, `relayK(b, r1, { staleOnce: 2, extendRemaining: ..., gone: new
   Set([N]) })` (relayK passes its options through, poolmode2 :92; poolfake :87 and :136, as C6's arm (a)); its
-  premise adds exactly one `unknown` name in all, N (review round 12 B1), and MANIFEST_POOL_ROUTE asked exactly
-  twice (no resend: read order step 3 abandons before it; review round 13 N2). CONTROL: a mutant
+  premise adds exactly one `unknown` name in all, N (review round 12 B1), MANIFEST_POOL_ROUTE asked exactly
+  twice (no resend: read order step 3 abandons before it; review round 13 N2), and EXTEND_ROUTE exactly twice.
+  CONTROL: a mutant
   sendPoolList that does not charge the forced pass leaves the charge equal to the no-stale run's, red on "rose by
   exactly 900". The `abandon` arm also checks the caller's join (section 6, "The caller's read"): a mutant caller
   that does not join sendPoolList's `demoted` answers `pool.demoted` 0, red (review round 7 W1).
@@ -1195,8 +1220,12 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   the run's view: one arm per end listEnd gives (`abandon` from backup_pool_budget, `poolOff`, `member` with its
   code, `weekly` from a 503), each first asserting MANIFEST_POOL_ROUTE asked (Reaching the phase): the stated end,
   fallThrough true, reason failure, the fixed sentence at the top, the
-  callee's sentence in pool.because, pending cleared, setStat and setManifestNames never called. CONTROL: the clean
-  list completes and calls both. The forced pass's three ends, each through takeSnapshot with `staleOnce: 2` over a
+  callee's sentence in pool.because, pending cleared, setStat and setManifestNames never called. Their counts (review
+  round 16, the per-arm sweep): MANIFEST_POOL_ROUTE exactly once in `routes(c)` (the fixed refusal, `o.refuse[route]`,
+  answers batch 1 and every D6 row but stale ABANDONs at once, section 6) and no EXTEND_ROUTE after it (no row but
+  stale runs the forced pass; counted after it, so the walk's own /extend, which depends on the arm's table, is not
+  in the count). CONTROL: the clean list completes and calls both, with MANIFEST_POOL_ROUTE exactly once per batch of
+  its n names (ceil(n / 900), poolBatchesOf) and no EXTEND_ROUTE after the first. The forced pass's three ends, each through takeSnapshot with `staleOnce: 2` over a
   primed table whose every name is PROVED past the floor (so the walk sends no /extend and each option acts on the
   forced pass alone; review round 7 W1). They prime from an `r1` built exactly as C6b's (1,800 names, its `budget` helper and
   relay, asserting `complete` and 1,800 stored names; review round 9 B1). Each of the three passes the whole pool form,
@@ -1210,8 +1239,12 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
   default 100 both arms would end `budget` before any /extend, round 9 B1); the gate's and the pass re-gate's
   roomLeft are both `100000 - (0 - 0) >= 10 + 1000` and `2 ** 50 >= 1000 + 2 ** 30` (the walk's pass asks nothing).
   Premises
-  first (Reaching the phase): each arm asserts MANIFEST_POOL_ROUTE asked, the moved and access arms at least one
-  /extend call. `moved` (poolfake's `extendBucket2`, :138, so askExtend refuses the extension with otherBucket and
+  first (Reaching the phase), each arm with its own counts in `routes(c)` (review round 16, the per-arm sweep; the
+  walk sends no /extend, so every EXTEND_ROUTE is the forced pass's): the moved and access arms MANIFEST_POOL_ROUTE
+  exactly twice (batch 1, batch 2; no resend) and EXTEND_ROUTE exactly once (the 500-name call: poolfake logs it
+  before answering, :91, and extendPass ends on its refused answer, backuppoolextend.js:187; they read "at least one"
+  until round 16); the budget arm MANIFEST_POOL_ROUTE exactly twice and EXTEND_ROUTE zero times; its 900 control
+  MANIFEST_POOL_ROUTE exactly three times and EXTEND_ROUTE exactly twice. `moved` (poolfake's `extendBucket2`, :138, so askExtend refuses the extension with otherBucket and
   extendPass ends moved bucket) ends `moved` with `pool.moved === 'bucket'`; `access` (`extendRefuseSeq` answering the
   first forced /extend a 403 with no code) ends `access`; `budget` runs on `budget({ objects: 899, bytes: 2 ** 30 },
   WK, { objects: 100000, bytes: 2 ** 50 })`, both hooks, one short of the charge at the pass (0 objects: the walk
@@ -1683,7 +1716,8 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
 ## Order of work (c3a), by PR (section "PRs")
 PR c3a1:
 1. backuppooltable setPending by slice (C15); backuppoolextend `force` (C7), STATE_CODES exported, and `calleeEnd` and
-   `POOL_PASS_ENDS` moved in from backupsnapshot (which imports them, no behaviour change); backupupload
+   `POOL_PASS_ENDS` moved in from backupsnapshot (which imports them, no behaviour change), `POOL_LIST_ENDS`
+   defined and exported beside them (section 6, "The caller's read"); backupupload
    askManifestPool's `badAnswer` marker (C8's marker arms), askSigned's `replayed` on a success answer and
    `reached` on a parse-refused one (round 10 W1), uploadManifest's `onManifestReplay` call (CR), and extendPass's
    `replayed` (section 6; review round 15 N2).
@@ -2158,4 +2192,10 @@ Round 15 (opus): 0 B, 3 W, 1 C, 4 N
 - N1 fixed: sendPoolList's `asked` is defined as backupsnapshot.js:1220 does (clamped to batch.length), and the second charge is guarded on `xr && Array.isArray(xr.replayed)`.
 - N2 fixed: Order of work steps 1 and 2 name extendPass's `replayed` and sendPoolList's second charge.
 - N3 fixed: arm (g)'s replayed refusal is 401, the relay's (auth.rs verify_mac_request_once, :161), as backuppoolextend-10544.test.js:159.
-- N4 fixed: section 6's rejected alternative says why D3's argument is only partly met and names it D7's weakest premise (one batch per forced pass, only on an end after one, the fallback's room resting on d).
+- N4 fixed: section 6's rejected alternative says why D3's argument is only partly met and names it D7's weakest premise (at most one batch in all, only on an end after one, the fallback's room resting on d).
+
+Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
+- W fixed (owner's call): C6's "after" premise is the main arm's only ((g) and (c)'s 900 control share it), stated once at C6's head; it now reads /manifest-pool exactly three (the resend answers complete, so no fourth) and two /extend; (c) states /manifest-pool exactly twice and zero /extend; (d) to (d''') /manifest-pool exactly twice, zero /extend at the coordinator, the stub called once; (e) /manifest-pool exactly twice and two /extend.
+- N1 fixed: D7's weakest premise and section 6's charge paragraph say the excess past the worst case is at most one batch in all and a later batch's pass ends `budget` before any /extend (roomLeft first, then the charge test); the round 15 N4 log line and (g2)'s "by one batch" (it is 600) say the same.
+- N2 fixed: Order of work step 1 names POOL_LIST_ENDS, defined and exported beside calleeEnd and POOL_PASS_ENDS.
+- Per-arm counts sweep (owner's call), each derived from extendPass (backuppoolextend.js:177-259: an `unknown` name is demoted and the pass goes on, :209; a refused answer ends it, :187), the read order and poolfake (:91 logs before answering, :136-141). C6: main and (g) /manifest-pool 3, coordinator /extend 2 ((g) 4 deliveries); (a) 2 and 2 (was "at least one"); (b) and its demote sub-arms 3 in all (batch 2 twice) and 2; (c) 2 and 0, control 3 and 2; (d), (d'), (d''), (d''') 2, stub once, 0; (e) 2 and 2; (f) 3 and 2 (none for batch 2); (g') 2, 2 deliveries, 0 at the coordinator, control 2, 1 delivery, 0; (g2) 4, 8 deliveries, 4. C6b: stale run 3 and 2, no-stale run 2 and 0, abandon arm 2 and 2 (was "at least one"). C8b: the four list-outcome arms MANIFEST_POOL_ROUTE exactly once and no EXTEND_ROUTE after it, the clean control once per batch and none after the first; moved and access 2 and 1 (was "at least one"); budget 2 and 0, its 900 control 3 and 2.
