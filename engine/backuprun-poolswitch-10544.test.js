@@ -93,8 +93,8 @@ function stubTake(poolAns, weeklyAns) {
   return fn;
 }
 const runWith = (P, over) => run.runBackup({ roots: [] }, Object.assign({ now: () => NOW, deviceKey: () => DEV, ensureMemberKey: ensure(P), pool: true, poolRun: true }, over));
-/* A writeStateAsync wrapper: answers through the real one, rejecting the call `rejectIf` picks (once), and logging
-   each call's pool block. */
+/* A writeStateAsync wrapper: answers through the real one, rejecting the call `rejectIf` picks (once), answering
+   { poolLeftOut: true } (after the real write) for each call `leftOut(n, state)` picks, and logging each call's pool block. */
 function wrapWrites(rejectIf, leftOut) {
   const real = bs.writeStateAsync;
   const log = [];
@@ -104,7 +104,7 @@ function wrapWrites(rejectIf, leftOut) {
     log.push(entry);
     if (!rejected && rejectIf && rejectIf(state, log.length)) { rejected = true; entry.rejected = true; throw Object.assign(new Error('a test refusal'), { code: 'EIO' }); }
     const w = await real(org, member, state);
-    if (leftOut && leftOut(log.length)) { entry.leftOut = true; return { poolLeftOut: true }; }
+    if (leftOut && leftOut(log.length, state)) { entry.leftOut = true; return { poolLeftOut: true }; }
     return w;
   };
   log.restore = () => { bs.writeStateAsync = real; };
@@ -293,6 +293,35 @@ test('S13 a block left out: no probe and no poolNamingKey, seam on or gate close
   assert.equal(take.calls.length, 2, 'premise: two takes');
   assert.equal(take.calls[1].input.ctx.period, next);
   assert.equal(take.calls[1].input.poolNamingKey, undefined, 'the run-level flag holds in the granted week');
+});
+test('S13 a pool write left out (d1-7): on the run-mark write or on the fall-through ending write, the fallback and the granted week get no poolNamingKey', async () => {
+  const isRunMark = (st) => !!(st.pool && st.pool.runStarted && st.pool.runStarted.kind === 'run');
+  const arms = {
+    // the run-mark write (writeKeep)
+    'run mark': () => { let picked = 0; return (n, st) => { if (!picked && isRunMark(st)) picked = n; return n === picked; }; },
+    // the first write after the run mark that clears it: the fall-through's ending write (writeClear)
+    'ending': () => { let seenMark = false, picked = 0; return (n, st) => { if (isRunMark(st)) seenMark = true; else if (seenMark && !picked && st.pool && st.pool.runStarted === null) picked = n; return n === picked; }; },
+  };
+  for (const [name, mk] of Object.entries(arms)) {
+    const P = newPair();
+    await seed(P, { block: blockFor() });
+    const next = snap.periodOf(NOW + WEEK_MS);
+    const take = stubTake(FALL('weekly'), (input) => (input.ctx.period === LABEL ? { ok: false, newPeriod: true, grantedPeriod: next, because: 'next week', added: new Map(), bucket: null } : WEEKLY_OK()));
+    const log = wrapWrites(null, mk());
+    try { await runWith(P, { macRequest: relayStub().macRequest, takeSnapshot: take }); } finally { log.restore(); }
+    const left = log.filter((e) => e.leftOut);
+    assert.equal(left.length, 1, `premise (${name}): one write answered left out`);
+    if (name === 'run mark') assert.equal(left[0].pool.runStarted && left[0].pool.runStarted.kind, 'run', 'premise: the run-mark write was the one left out');
+    else {
+      assert.equal(left[0].pool.runStarted, null, 'premise: the left-out write cleared the run mark');
+      assert.equal(markOf(left[0].pool, LABEL).weekly, 'failure', 'premise: it is the ending write');
+      assert.ok(take.calls[0].pool && Buffer.isBuffer(take.calls[0].input.poolNamingKey), 'premise: the pool take ran, with the key');
+    }
+    const later = take.calls.filter((c) => !c.pool);
+    assert.equal(later.length, 2, `premise (${name}): the fallback and the granted week`);
+    assert.equal(later[1].input.ctx.period, next, 'premise: the second is the granted week');
+    for (const c of later) assert.equal(c.input.poolNamingKey, undefined, `${name}: ${c.input.ctx.period} gets no poolNamingKey`);
+  }
 });
 
 /* A deps.poolTable that passes through to the real one, counting each call, with per-call overrides. */
@@ -545,6 +574,10 @@ test('S9 row rotate: a new key, bucket null, the label rotated and failed, seale
   assert.equal(a.take.calls[1].input.lastSealed, undefined, 'the fallback has no lastSealed');
   a = await rotatingArm(ROT(), true);
   assert.equal(slotOf(a.st, LABEL).sealed, undefined, 'failing fallback: no sealed in the final record');
+  a = await endingArm(ROT(), { block: blockFor({ bucket: 'X' }) });
+  assert.equal(a.seeded.pool.bucket, 'X', 'premise: the seeded bucket read back');
+  assert.ok(!a.st.pool.namingKey.equals(a.seeded.pool.namingKey), 'premise: it rotated');
+  assert.equal(a.st.pool.bucket, null, 'a rotation drops a learned bucket');
 });
 test('S9 row moved bucket: rotates, sealed deleted', async () => {
   let a = await rotatingArm(MOVED('bucket'), false);
@@ -552,6 +585,10 @@ test('S9 row moved bucket: rotates, sealed deleted', async () => {
   assert.equal(a.take.calls[1].input.lastSealed, undefined);
   a = await rotatingArm(MOVED('bucket'), true);
   assert.equal(slotOf(a.st, LABEL).sealed, undefined);
+  a = await endingArm(MOVED('bucket'), { block: blockFor({ bucket: 'X' }) });
+  assert.equal(a.seeded.pool.bucket, 'X', 'premise: the seeded bucket read back');
+  assert.ok(!a.st.pool.namingKey.equals(a.seeded.pool.namingKey), 'premise: it rotated');
+  assert.equal(a.st.pool.bucket, null, 'the moved bucket is dropped, not kept for the next period');
 });
 test('S9 row moved epoch: failure only, the key unchanged, sealed kept (the control that lastSealed can be seen)', async () => {
   let a = await rotatingArm(MOVED('epoch'), false);
@@ -617,6 +654,11 @@ test('S10 the bucket rules: learned once, never over another, on fall-throughs t
   }
   a = await endingArm(FALL('rotate', undefined, { bucketPrefix: 'B' }));
   assert.equal(a.st.pool.bucket, null, 'the rotation wins');
+  const pre = built({ ok: false, tooLarge: true, because: 'too large', pool: { end: 'precheck', fallThrough: false, reason: null } });
+  assert.equal(pre.pool.end, 'precheck', 'premise: a precheck answer');
+  a = await endingArm(withPrefix(pre, 'P'));
+  assert.equal(a.seeded.pool.bucket, null, 'premise: the seeded bucket is null');
+  assert.equal(a.st.pool.bucket, 'P', 'precheck learns the bucket too');
   const long = 'h'.repeat(1025), edge = 'h'.repeat(1024);
   assert.equal(long.length, 1025); assert.equal(edge.length, 1024);
   a = await endingArm(withPrefix(OK_POOL('complete'), long));
@@ -704,7 +746,8 @@ test('S11 FRESH, STRAY and MOVED start a table before tableKeyId is written; ADO
 });
 test('S11 MISSING, MISMATCH and rotationOwed rotate in one write, then a second run in the period sends nothing; after a rotation the take has the new key and no lastSealed', async () => {
   for (const kind of ['MISSING', 'MISMATCH', 'owed']) {
-    const x = await prepared(kind, undefined, sealedSeed());
+    const x = await prepared(kind, { bucket: 'X' }, sealedSeed());
+    assert.equal(x.seeded.pool.bucket, 'X', `premise (${kind}): the seeded bucket read back`);
     const b0 = x.bytes();
     const relay = relayStub();
     const take = stubTake();
@@ -719,6 +762,7 @@ test('S11 MISSING, MISMATCH and rotationOwed rotate in one write, then a second 
     assert.equal(reasonOf(st, LABEL), 'failure', kind);
     assert.ok(st.pool.rotations.includes(LABEL), kind);
     assert.equal(st.pool.rotationOwed, null, kind);
+    assert.equal(st.pool.bucket, null, `${kind}: the rotation drops the bucket`);
     assert.deepEqual(x.bytes(), b0, `${kind}: no table file made or changed`);
     assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
     assert.equal(take.calls[0].input.lastSealed, undefined, `${kind}: no lastSealed after a rotation`);
@@ -760,6 +804,21 @@ async function loadFails(code, extra) {
 test('S11 a corrupt, mismatch or toolarge load sets rotationOwed; an io load does not', async () => {
   for (const code of ['corrupt', 'mismatch', 'toolarge']) assert.equal((await loadFails(code)).st.pool.rotationOwed, true, code);
   assert.equal((await loadFails('io')).st.pool.rotationOwed, null, 'io owes nothing');
+});
+test('S11 ADOPT with an io load: the failure write keeps the tableKeyId just written (fail() reads ref.state, not the block as read)', async () => {
+  const x = await prepared('ADOPT');
+  assert.notEqual(x.seeded.pool.tableKeyId, x.nk, 'premise: the block as read has no tableKeyId for this key');
+  const seen = [];
+  const t = tableSeam({ loadTable: async () => { seen.push('io'); throw coded('io'); } });
+  const take = stubTake();
+  await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: take, poolTable: t.seam });
+  assert.deepEqual(seen, ['io'], 'premise: the load failed io');
+  const st = await readBack(x.P);
+  assert.equal(st.pool.tableKeyId, x.nk, 'the tableKeyId written before the load is kept');
+  assert.equal(st.pool.runStarted, null);
+  assert.equal(reasonOf(st, LABEL), 'failure');
+  assert.equal(st.pool.rotationOwed, null, 'io owes nothing');
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
 });
 test('S11 after a toolarge load the next run, in the next period, rotates at 2d and makes no table', async () => {
   const { x } = await loadFails('toolarge');
@@ -966,12 +1025,13 @@ function realTree(files) {
   return { root, roots: [{ name: 'kosmos', path: root }], done: () => fs.rmSync(base, { recursive: true, force: true }) };
 }
 const textOf = (n, tag = '') => Buffer.from(Array.from({ length: n }, (_, i) => `line ${i}${tag} of a text file, ${i % 97} words\n`).join(''));
-/* A deps.poolTable whose tables have compact wrapped (log, then the real one unless `instead` is given). */
-function compactSeam(instead) {
+/* A deps.poolTable whose tables have compact wrapped (log the sealed record on disk, the options and, when `clock` is
+   given, its last reading; then the real one unless `instead` is given). */
+function compactSeam(instead, clock) {
   const log = [];
   const wrap = (t, P) => {
     const realCompact = t.compact.bind(t);
-    t.compact = (o) => { log.push({ sealed: slotOf(bs.readState(P.org, P.member).state, snap.periodOf(Date.now())) }); return instead ? instead(o) : realCompact(o); };
+    t.compact = (o) => { log.push({ sealed: slotOf(bs.readState(P.org, P.member).state, snap.periodOf(Date.now())), o, clockAt: clock ? clock.last : undefined }); return instead ? instead(o) : realCompact(o); };
     return t;
   };
   const mk = (P) => ({
@@ -1019,6 +1079,8 @@ test('S7 complete, then unchanged, end to end over the fake relay', async () => 
         assert.ok(lines.some((l) => l.t === 'm') && lines.some((l) => l.t === 's'), 'the table holds m and s lines');
         assert.equal(x.cs.log.length, 1);
         assert.notEqual(x.cs.log[0].sealed && x.cs.log[0].sealed.sealed, x.take.calls[0].answer.sealedHash, 'compaction ran before the state write');
+        assert.equal(x.cs.log[0].o.evict.indexCap, snap.indexCapFor(undefined), 'no plan: the company cap');
+        assert.equal(x.cs.log[0].o.now, Date.now, 'the run\'s clock');
         // between the runs: askedAt back, and A touched with its content unchanged
         await pushBackAsked(x.P);
         const A = path.join(w.root, 'a/A.txt');
@@ -1212,6 +1274,27 @@ test('S21 CONTROLS: a held table and a held poolRegate are seen held', () => {
   assert.equal(out.strong, true); assert.equal(out.held.poolRegate, true, 'a held closure derefs');
 });
 
+test('S7 the compaction call (4.8): the plan\'s eviction cap, or the company\'s with no plan, and a deadline 5 minutes from the run\'s clock', async () => {
+  const planGb = 500;
+  assert.notEqual(snap.indexCapFor(planGb), snap.indexCapFor(undefined), 'premise: the plan\'s cap differs from the company\'s');
+  for (const [name, over] of [['plan', { planGb }], ['no plan', {}]]) {
+    let t = NOW;
+    const clock = () => { t += 1; clock.last = t; return t; };
+    const P = newPair();
+    await seed(P, { block: blockFor() });
+    const cs = compactSeam(async () => {}, clock);
+    const take = stubTake(OK_POOL('complete'));
+    const r = await runWith(P, Object.assign({ now: clock, macRequest: relayStub().macRequest, takeSnapshot: take, poolTable: cs.mk(P) }, over));
+    assert.equal(take.calls.length, 1, `premise (${name}): one take`); assert.equal(take.calls[0].pool, true);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(cs.log.length, 1, `premise (${name}): compaction called once`);
+    const { o, clockAt } = cs.log[0];
+    assert.ok(clockAt > NOW, 'premise: the clock was read during the run');
+    assert.equal(o.evict.indexCap, snap.indexCapFor(over.planGb), `${name}: the eviction cap`);
+    assert.equal(o.deadlineMs, clockAt + 5 * 60 * 1000, `${name}: 5 minutes from the clock's reading at the call`);
+    assert.equal(o.now, clock, `${name}: the run's clock`);
+  }
+});
 test('S7 compaction that fails, rejecting or throwing, costs nothing: ok, sealed, no mark, one take', async () => {
   require('./secretmask').setKnownSecrets(SECRETS);
   const b = await fake.bucket();
