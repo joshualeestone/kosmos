@@ -596,3 +596,34 @@ test('review c1 r12: a proved lock exactly at the manifest lock is not asked; a 
   assert.equal(r2.remaining, null);
   assert.equal(r2.poolListsRemaining, null);
 });
+
+/* kosmos#10544 c3a1 (plan poolseal-10544 section 6, D7; check C7): the list's stale rule forces a pass over names this
+   Mac holds PROVED past the floor. */
+test('C7: with force, PROVED names locked past floorMs are sent; a CANDIDATE and a name the table does not hold never are; an answer locking before floorMs is still refused', async () => {
+  const { t } = await tableWith([1, 2], LONG);
+  await t.addSeal(pname(3), { md5: md5h(3), size: 103, period: '2026-W53' });   // a candidate, never proved
+  const predicted = [pname(1), pname(2), pname(3), pname(4)];                   // pname(4): not in the table at all
+  // CONTROL: the same call without force sends nothing, since every proved lock is past the floor.
+  const c0 = coordinator({ rows: [pname(1), pname(2)] });
+  const r0 = await run(c0, bucket(), t, predicted);
+  assert.equal(r0.ok, true, r0.because);
+  assert.equal(c0.bodies.length, 0, 'without force nothing is asked');
+  const c = coordinator({ rows: [pname(1), pname(2)] });
+  const b = bucket();
+  const r = await xp.extendPass({ macRequest: c.macRequest, fetch: b.fetch }, t, predicted, Object.assign({}, ctx, { force: true }));
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(c.bodies.map(([, x]) => x.names), [[pname(1), pname(2)]], 'only the proved names, whatever their lock');
+  assert.deepEqual(r.asked, [pname(1), pname(2)]);
+  assert.deepEqual(r.extended, [pname(1), pname(2)]);
+  assert.equal(b.seen.length, 2);
+  // The answer is still checked against floorMs: a floor past the relay's 33-day lock refuses it (an access fault).
+  const far = Date.now() + 35 * DAY;
+  const { t: t2 } = await tableWith([1], () => far + 2 * DAY);
+  const c2 = coordinator({ rows: [pname(1)] });
+  const r2 = await xp.extendPass({ macRequest: c2.macRequest, fetch: bucket().fetch }, t2, [pname(1)], Object.assign({}, ctx, { floorMs: far, force: true }));
+  assert.equal(c2.bodies.length, 1, 'the forced name was sent');
+  assert.equal(r2.ok, false);
+  assert.equal(r2.end, 'access', r2.because);
+  assert.match(r2.because, /before this run's manifest lock/);
+  assert.equal(t2.names.get(pname(1)).proved.lock, far + 2 * DAY, 'nothing journaled');
+});
