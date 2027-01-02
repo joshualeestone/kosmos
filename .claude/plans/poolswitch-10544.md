@@ -4,7 +4,7 @@ Parent plan: `.claude/plans/poolup-10544.md` (version 5.23), "Order of work" ite
 ccb15b3dd7, with c3a1, c3a2, c3a3 and c3b merged. Every file:line below is at that base and was read before it was
 cited. Written 2027-01-02 (05:28 CST). Review round 1 folded 2027-01-02 (05:44 CST): section 11. Review round 2
 folded 2027-01-02 (05:58 CST): section 12. Review round 3 folded 2027-01-02 (06:08 CST): section 13. Review round 4
-folded 2027-01-02 (06:23 CST): section 14.
+folded 2027-01-02 (06:23 CST): section 14. Review round 5 folded 2027-01-02 (06:31 CST): section 15.
 
 ## 0. The call in one paragraph
 
@@ -44,7 +44,7 @@ backuprun (weakest premise D1).
 | whether the weekly fallback's weeklyCost reserves 8 manifest bounds | poolseal :895-897 | d1: it does (D5) |
 | the replay reserve: replayed extend objects, replayed grant objects and bytes | poolup :466-467; poolseal :880-885, :899-901 | d1 (section 4.6, D6), for the POOL run; the weekly fallback's replayed chunk grants are not reserved, a stated residual (D5, section 10 premise 4) |
 | the manifest COUNTER's undercount under replays (the relay counts `m:<period>` per granted delivery, the Mac one per ask), beside MANIFEST_RESERVE | poolseal :302-305, :897-898 | d2 (section 12, W2); until then a stated residual, absorbed by ASK_CAP's 10 of 50 as today |
-| compaction before the state write that records the manifest, for complete and unchanged | poolseal :608-615; poolunch :307-308, :854-855 | d1 (section 4.8) |
+| compaction before the state write that records the manifest, for complete and unchanged | poolseal :608-615; poolunch :307-308, :854-855 | d1 (section 4.8; check S7, its failing-compaction arms too) |
 | the period marks for poolLists, abandon, poolOff (a day) and P4's weekly mode; accessFaultSince from access; rotation on moved bucket; sealed dropped on a fall-through with demotions | poolseal :890-892 | d1 (section 4.7) |
 | lastSealed passed to a pool run | poolunch :851 | d1 (section 4.5) |
 | an unchanged pool ending: clean for accessFaultSince, no failure mark, run mark cleared | poolunch :851-858 | d1 (section 4.7) |
@@ -59,7 +59,7 @@ backuprun (weakest premise D1).
 | re-gate rows, not names; every `names` demotion re-prices the WEEKLY cost, allProved decides whether the pool cost rose too | poolmode :720-723, :411-416 | d1 (section 4.6, check S14) |
 | worst case counts every extendNames name once, on top of 2e's per-file figure | poolmode :730-735 | d1 (section 4.6) |
 | the discounted pre-check (pool only removes cost from today's pre-check) | poolmode :585-594, :724-727 | DROPPED from d (no slice of d owns it): c2c's undiscounted pre-check stands (poolmode D2), and d1's PR edits parent 2e's "the pool only REMOVES cost from it" sentence (poolup :280-283) to say so, in the same edit as the 8 bounds (section 4.6) |
-| chargedPeriod handled before the fallback re-reads | poolseal :825-830 (D5) | d1 (section 4.9) |
+| chargedPeriod handled before the fallback re-reads | poolseal :825-830 (D5) | d1 (section 4.9; check S19, its charged arm) |
 | `uploaded`/`reused` on a pool answer ("d owns what a person is shown") | poolseal :819-822 (D9) | d1: left at 0, no reader shows them (section 5) |
 | the table d hands in has all twelve methods | poolseal :603-607 | d1: it is the real loadTable/startTable table (check S2) |
 | the relay authenticates the account backuprun puts in ctx.member | poolmode :612-615 (D5) | d1 checks the Mac's half (`ctx.org` and `ctx.member` the pair's in the pool take's input, from which takeSnapshot builds poolOwner, backupsnapshot.js:1218; check S2); the relay's half is the drill's |
@@ -80,7 +80,8 @@ backuprun (weakest premise D1).
   }
   ```
 
-  Everything in sections 4 and 5 runs only when `poolRunOn(deps)`. With the switch on and the gate closed, a run does
+  Everything in sections 4 and 5 runs only when `poolRunOn(deps)`, except stripState's drop of `pool` (section 5),
+  which always applies: stripState takes no deps, and C33's pool answers reach it with no seam (review 5 N7). With the switch on and the gate closed, a run does
   exactly what it does at ccb15b3dd7: the slice (i) block is kept and its naming key handed to the snapshot
   (backuprun.js:219-228, :271), and no pool input, no probe, no run mark and no table step happen. C24
   (backuprun.test.js:683-693) and the two slice (i) tests (:450-501) stay green unchanged; C24's title gains "(without
@@ -137,26 +138,39 @@ The pool run answers one of three things to snapshotStep (review 4 N1):
   "Re-reading after any pool write"), so today's take never runs on a `p`, `cur` or block taken before them. The count
   is of writes ATTEMPTED: a re-read after a write that failed reads the unchanged `ref.state` and costs nothing.
 
-WHAT `ref.state` HOLDS AFTER A POOL WRITE THAT FAILS (review 4 W4). The final write (backuprun.js:158) and the
-fallback's own write (:309) persist whatever `ref.state` holds, so a failed pool write must not leave in memory what
-it failed to put on disk. writeStateAsync writes through securewrite's atomic write (backupstate.js:422-430, :477), so
-a rejection leaves the file as it was. Today's :218-229 set `ref.state` BEFORE the write; the pool writes do not. The rule, in two classes:
+WHAT `ref.state` HOLDS AFTER A POOL WRITE THAT FAILS (review 4 W4; the writes named corrected in review 5 W1). Every
+later write of the run is built from `ref.state`, so a failed pool write must not leave in memory what it failed to
+put on disk. The later writes that PERSIST, and when each runs (backuprun.js:309, `withRun` after a take, is in
+memory only and writes nothing):
+- the final write (:158), the only unconditional one. It does not run when `ref.unwritable` is set (:156 returns
+  before it) or when snapshotStep throws (runPaired's catch, :168-169);
+- the fallback's `beforeManifest` reservation (:261-262), only when the fallback sends a manifest request;
+- the checkpoint (:282-283), only on a plan run (`deps.planGb`, :195) and only after a batch;
+- 4.9's pre-take write, only when the fallback's label is NEW. When it fails it sets `ref.unwritable` (:229-232), so
+  :156 then returns and the final write never runs.
+
+writeStateAsync writes through securewrite's atomic write (backupstate.js:422-430, :477), so a rejection leaves the
+file as it was. Today's :218-229 set `ref.state` BEFORE the write; the pool writes do not. The rule, in two classes:
 - A pool write that does NOT clear the run mark (the run mark itself, 4.4 step 1; the pool-off, 4.3; `tableKeyId`,
   4.4 step 3): the next state is built in a local, and `ref.state` is set to it only after writeStateAsync resolves.
   On a rejection `ref.state` stays as it was before that write, and the step answers as if the write had not been
   made: a failed run-mark write is "a throw before the run mark is written" (4.10: weekly, nothing written, no 2d); a
   failed pool-off write leaves `poolOffUntil` as it was (the next run probes again and tries again); a failed
   `tableKeyId` write is a throw after the run mark (the clearing write below). So a run mark that never reached disk
-  can never reach it through the final write, where no ending of this run would clear it, and the next run would
-  consume it as a crashed run's and mark the period `failure`.
+  can never reach it through any later write above (each is built from `ref.state`), where no ending of this run
+  would clear it, and the next run would consume it as a crashed run's and mark the period `failure`.
 - A pool write that CLEARS the run mark (every ending write of 4.7 applied at 4.9's fall-through; 2d's rotation; 2d's
   failure mark after a throw or a failed load): `ref.state` is set to the written state whether the write resolves or
   rejects. Its content is what the disk must hold at the end of this run: the run mark cleared, the consequence
-  recorded. When it fails, the fallback's write at :309 and the final write at :158 are the next chances to put it
-  there, and neither can then leave on disk the run mark that step 1 wrote. If every later write fails too, the run
-  mark stays on disk and the next run consumes it as `failure`, which is what the consequence would have recorded for
-  every fall-through but `choice` (a `choice` period then reads `failure`: a cost of one period's weekly-by-choice mark,
-  never a backup).
+  recorded. When it fails, the final write at :158 is the only UNCONDITIONAL next chance to put it there
+  (`beforeManifest` and the checkpoint carry it too when they run), and no later write can then leave on disk the run
+  mark that step 1 wrote. When the final write does not run (a failed new-label pre-take write, :156; a throw out of
+  snapshotStep), or every later write fails, the run mark stays on disk and the next run consumes it as `failure`.
+  That is what the consequence would have recorded for every fall-through but `choice` (a `choice` period then reads
+  `failure`: a cost of one period's weekly-by-choice mark, never a backup). A 2d rotation that never lands is met again
+  by the next 2d: its trigger is still on disk (`rotationOwed`) or read again (MISSING, MISMATCH). The rule holds
+  against these writes: it never relied on :309, and its one claim about the later writes, that none can put back a
+  state the disk refused, holds for each of the four, since every one is built from `ref.state`.
 The precheck, complete and unchanged endings make no pool write of their own: the bookkeeping (4.9) sets their block
 and period record in `ref.state`, and the final write at :158 puts them on disk, as today's take's are.
 
@@ -234,9 +248,10 @@ one, so S12's per-catch mutants are separate mutants; a throw after the run mark
      loadTable's re-check, :791), so a deadline taken from deps.now and checked against Date.now would be judged on
      another clock. startTable takes no deadline (:755).
    A load that throws `corrupt` ends the pre-gate stretch weekly with `rotationOwed: true` in the write that records
-   the weekly mark (parent :118-121); `io`, `deadline`, `toolarge` or `mismatch` record `weekly: 'failure'` and owe
-   nothing (a read error discards nothing, parent :119-120), except `mismatch`, which owes a rotation (a header that
-   changed between the reading and the load is a MISMATCH the next 2d must act on).
+   the weekly mark (parent :118-121). A load that throws `mismatch` (backuppooltable.js:805) does the same: a header
+   that changed between the reading and the load is a MISMATCH the next 2d must act on. `io`, `deadline` and
+   `toolarge` record `weekly: 'failure'` and owe nothing (a read error discards nothing, parent :119-120). So
+   `corrupt` and `mismatch` set rotationOwed, and the other three do not (review 5 N5).
 
 ### 4.5 The pool input
 
@@ -387,7 +402,9 @@ Only at `complete` and `unchanged`, before the state write (poolseal :608-615): 
 indexCapFor(deps.planGb) }, deadlineMs: now() + 5 min, now })` (backuppooltable.js:52-57, :588). Without keepPaths
 (the listing is not in backuprun; d2). Without keepNames: at both ends the names this run relies on are the last
 completed manifest's, which compaction never evicts (:55-57). A compaction that throws is caught, and the state write
-still goes ahead (D4). No compaction on a fall-through: the journal already holds every append (each demote, seal and
+still goes ahead (D4): the call and its await sit in one try, so a compact that throws synchronously (a wrapper, or a
+throw while its arguments are built) is caught like one that rejects (the real compact always answers a promise, :588).
+Check: S7's compaction arms (review 5 W2). No compaction on a fall-through: the journal already holds every append (each demote, seal and
 proof is flushed as it happens, :45-46), and the only memory-only writes are the successful ends' (setStat,
 setManifestNames, :47).
 
@@ -396,9 +413,15 @@ setManifestNames, :47).
 - The bookkeeping after a take (backuprun.js:286-312: the reservation fallback, `ref.took`, measuredStop, chargedPeriod,
   withRun) becomes one inner function run on the pool answer AND on the weekly answer, so the pool run's requests are
   counted, and moved to the charged week when the relay charged another (poolseal D5, :825-830), before anything else.
+  A pool answer carries `chargedPeriod` at the TOP level (it is in POOL_TOP_KEYS, backupsnapshot.js:156), so the
+  shared function's test (backuprun.js:297) reads it as it does on a weekly answer. On a fall-through the move runs
+  BEFORE the ending's state write, and that write carries it. Check: S19's chargedPeriod arm (review 5 W3).
 - On a fall-through ending: that function runs over the pool answer with `endedBlock` applied, the state is WRITTEN
   (one write, caught: a failed write still runs the fallback, which meets the same failure and answers as today; the
-  ending stays in `ref.state` either way, 4.1's clearing class, so the fallback's write carries it to disk),
+  ending stays in `ref.state` either way, 4.1's clearing class, so the final write at :158 carries it to disk, the
+  only unconditional next chance, with `beforeManifest` and the checkpoint carrying it when they run; review 5 W1. A
+  failed new-label pre-take write returns at :156 without the final write, and the next run consumes the mark as
+  `failure`, 4.1),
   then the fallback's period is chosen and everything the take reads is RE-READ (below), never the pool run's copy
   (parent :35-36).
 - THE FALLBACK'S PERIOD (review 1 W4; D3): `answer.pool.grantedPeriod` when `answer.pool.end === 'newPeriod'` and
@@ -540,7 +563,7 @@ scratch folder, never the repo):
 New file `engine/backuprun-poolswitch-10544.test.js` (through backuprun, with `deps.pool: true, deps.poolRun: true`
 unless the check says otherwise: poolRunOn also needs poolOn, which reads KOSMOS_BACKUP_POOL when `deps.pool` is
 absent, backuprun.js:328, so the switch is never left to the environment; review 2 N2), and `engine/backuppoolswitch-10544.test.js` (the new module's pure parts). The fake relay is
-test-support/poolfake-10544.js (its /extend answer carries period and remaining, :136-139; its pool-head route, :145-152);
+test-support/poolfake-10544.js (its /extend answer carries period and remaining, :190-191; its pool-head route, :142-153; review 5 N1);
 the probe's refusals are stubbed macRequest answers. Each check states the PREMISE that shows it reached what it tests;
 each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-10544-mutants.md` when the code lands.
 
@@ -571,7 +594,8 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   arm reaches a pool take, and one would be logged. The real weekly take cannot be ok here: the probe's answers are
   stubbed macRequest answers, and on poolfake its grant route reads `body.pool` (poolfake-10544.js:130) while a weekly
   grant body is `{ chunks, nonce }` (backupupload.js:183-185). Premise per arm: the
-  stubbed answer was the one given (the macRequest log holds that route, once), and the stub take's log holds one call,
+  stubbed answer was the one given (the macRequest log holds that route, once; twice for the "replayed twice" arm,
+  since askSigned retries once on `replayed`, backupupload.js:1062; review 5 N3), and the stub take's log holds one call,
   without `pool`, which it answered. Mutants: a transient read as pool-off
   (transient arm red); the period check dropped (skew arm red); the tunnel text matched without its route (both
   control arms red); "with no backup_off code" dropped from the 404 rule (both backup_off arms red).
@@ -584,8 +608,14 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   "succeeds" means the cap check at backuprun.js:244 let it run and the stub's ok is the tick's answer. Premise: the
   stub take's log holds one call, without `pool`, which it answered. Mutant: `+ MANIFEST_RESERVE` in place of
   `+ 2 * MANIFEST_RESERVE`: the 33 arm red.
-- **S6 The run mark.** A stub loadTable (through `deps.poolTable`) reads the state file from disk: it already holds runStarted `{ period: label,
-  kind: 'run' }`. After a fall-through ending, runStarted is null and the label is `weekly: 'failure'` in the SAME file
+- **S6 The run mark.** A WRAPPED readHeader (through `deps.poolTable`, passing through to the real one) reads the state
+  file from disk when it is called: it already holds runStarted `{ period: label, kind: 'run' }` (review 5 W4:
+  readHeader is the first table call of every 2d without `rotationOwed`, 4.4 step 2, and a fresh harness reaches it,
+  since the real readHeader answers `{ exists: false }` for a missing file, backuppooltable.js:205-206, and reading
+  then answers FRESH; a stub loadTable would never be called on FRESH, so it could observe nothing). Premise: the
+  wrapper was called exactly once, and the reading was FRESH (a wrapped startTable, passing through, was called once). Mutant: the run-mark write moved
+  after the reading (or after startTable): red, the file read inside readHeader has no `runStarted`. After a
+  fall-through ending, runStarted is null and the label is `weekly: 'failure'` in the SAME file
   version (one write: the test counts writeStateAsync calls between the take and the fallback's take). Leftover: a
   state with runStarted `{ period: P, kind: 'run' }` and no reason for P gets `weekly: 'failure'` for P and runStarted
   null at the first write; with P already `choice` it stays `choice`; kind `fill` adds no mark; accessFaultSince never
@@ -595,12 +625,20 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   - 2d's ROTATION write rejected (a `rotationOwed` block): the weekly take runs, and the final state file has
     `runStarted` null, the label `weekly: 'failure'` and the rotated naming key, equal to the take's `poolNamingKey`
     (the rotation stayed in memory and the final write carried it).
+  - the POOL-OFF write rejected (review 5 N4; a probe stubbed to answer `backup_pool_off`): the weekly take runs, and
+    the final state file has `poolOffUntil` as seeded (null).
+  - the `tableKeyId` write rejected (a FRESH reading): the weekly take runs (one call, without `pool`), and the final
+    state file has `tableKeyId` as seeded (null), `runStarted` null and the label `weekly: 'failure'` (the failed
+    write is a throw after the run mark, 4.1).
   Premise: the wrapper rejected the named call (its log: the call's state carries `runStarted` for the first arm, the
-  new naming key for the second) and the later writes resolved. Premise: the leftover was on disk before the run
+  new naming key for the second, `poolOffUntil` for the third, `tableKeyId` for the fourth) and the later writes
+  resolved. Premise: the leftover was on disk before the run
   (read back). Mutants: consumption overwriting a reason (choice arm red); the mark cleared in a second write (the
   write count red); `ref.state` set before the run-mark write (the run-mark arm red: `runStarted` on disk after the
   run); a clearing write dropped from `ref.state` when it fails (the rotation arm red: `runStarted` from step 1 still
-  on disk).
+  on disk); `ref.state` set before the pool-off write (the pool-off arm red: the final write puts `poolOffUntil` on
+  disk); `ref.state` set before the `tableKeyId` write (the `tableKeyId` arm red: the clearing write, built from
+  `ref.state`, puts `tableKeyId` on disk).
 - **S7 Complete, then unchanged, end to end.** The real takeSnapshot and poolfake, two small files.
   THE HARNESS (review 1 W5). backuprun passes no `fetch`, `sleep`, `statClock` or `yielder` (backuprun.js:192-197).
   A stat entry is written only when the file's mtime and ctime are RACY_MARGIN_MS before `statClock()`
@@ -623,6 +661,16 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   log shows /manifest-pool (it reached complete); run 2's shows the probe; and run 1's wrapper saw `statClock` and the
   known-secrets tag in force (the `s` lines are its witness). Mutants: compaction after the state write (the order arm
   red); lastSealed left out of the pool input (run 2 seals: red).
+
+  COMPACTION THAT FAILS (review 5 W2; 4.8, D4). Run 1's harness, in a fresh pair folder, with the wrapped `compact`
+  REJECTING (a coded `io` error) in one arm and THROWING synchronously in the other, never calling the real one. In
+  each: the answer is ok, the state file's period `sealed` equals the answer's sealedHash, `runStarted` is null, no
+  reason is recorded for the label, and the take log holds ONE call (no fallback). Premise: the wrapper was called
+  once and rejected, or threw (its counter), and run 1's coordinator log shows /manifest-pool (the run reached
+  complete before compaction). Mutants: the catch around compaction removed (both arms red: the throw either reaches
+  4.10's catch, which marks failure and runs the fallback, a second take, or leaves snapshotStep, and the run answers
+  not ok; either way an assertion fails); the compaction caught with `.catch()` on its promise in place of a try
+  around the call (the synchronous arm red, the rejecting arm green).
 - **S8 The fall-through in the same tick.** A stub take: the pool call answers `ok: false, pool: { end: 'weekly',
   fallThrough: true, reason: 'failure', demoted: 0 }, manifestAsks: 2, askedAt: now`; the weekly call answers ok.
   Two take calls in one runBackup; the second has no `pool`; inside it the state on disk has the pool run's 2 requests
@@ -673,7 +721,10 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   null, no table file made or changed) and the weekly take runs in the same tick. AFTER A ROTATION (review 1 W1), with
   `sealed` seeded and askedFor matching: the weekly take has NO `lastSealed`, its `poolNamingKey` is the NEW key (the
   one in the state file, not the one read before 2d), and the final state file has no `sealed` from before the run
-  (a new one only if that take stored a manifest). A `corrupt` load sets rotationOwed; an `io` load does not. THE
+  (a new one only if that take stored a manifest). A `corrupt` load sets rotationOwed; an `io` load does not. A
+  `mismatch` load sets it (review 5 N5): a MATCH prepared on disk, and a wrapped loadTable that rewrites the file's
+  header line to another naming key id before calling the real one, which throws `mismatch` (backuppooltable.js:805);
+  premise: the wrapper's log holds that code; mutant: `mismatch` handled as `io` (red: no rotationOwed). THE
   28-DAY BREAKER AT 2d (review 3 W1): `rotationOwed` set, with `rotations` seeded with a label 7 periods before the
   run's: the rotation's one write sets `poolOffUntil` to the run's now + 28 days; seeded 8 periods before, it leaves
   `poolOffUntil` as seeded (null). The same pair over a MISSING reading. The stubs and wrappers go through
@@ -745,8 +796,11 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   the real takeSnapshot only for a take whose input carries `pool`, and answers a take without it with a stub weekly
   ok (as S8 does). What is under test, backuprun's weekly-by-choice write, reads only that answer; the real weekly
   take is today's, covered by backuprun.test.js. The label is `weekly: 'choice'`, and the fallback's ok write sets
-  `weeklyByChoice: true`. A failure period's weekly ok never sets it. UNCHANGED ARM (review 1 W10): a
-  period seeded `weekly: 'choice'` with a weekly `sealed` and askedFor matching. 4.2 refuses the pool run, so the only
+  `weeklyByChoice: true`. FAILURE ARM (review 5 N6): a period seeded `weekly: 'failure'`, whose only take (4.2
+  refuses the pool run) the wrapper answers with a stub weekly ok: `weeklyByChoice` is not set. UNCHANGED ARM (review
+  1 W10): a period seeded `weekly: 'choice'` with a weekly `sealed`, askedFor matching and `askedAt` set with it
+  (paceOf, backupstate.js:234-236, refuses an askedFor without an askedAt), PACE_MS or more before the run's now, so
+  the run is not paced (review 5 N6). 4.2 refuses the pool run, so the only
   take has no `pool`, and the wrapper answers it with a stub weekly `{ ok: true, unchanged: true, sealedHash: <the
   seeded sealed>, ... }` (review 3 W4: the real weekly take decides unchanged only after every chunk not in its index
   is uploaded, backupsnapshot.js:1758-1762, and with no seeded index it would ask poolfake's grant route, which reads
@@ -756,7 +810,8 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   logged by the wrapper); in the unchanged arm, the one take had no `pool`, the stub answered it, zero grant requests
   and no probe were logged. Mutants: choice written as failure (red); weeklyByChoice set only
   from a stored manifest (the unchanged arm red); a weekly unchanged ending clearing accessFaultSince (the unchanged
-  arm red).
+  arm red); weeklyByChoice set on any ok weekly answer (the failure arm red). Premise for the failure arm: the one
+  take had no `pool` and the stub answered it ok.
 - **S16 The caller's answer.** After S7's run 1, the answer has no `pool`. personalbackup's noteRun is not exported
   (personalbackup.js:884), so it is driven through `runJob` with `opts.runBackup` answering S7's run-1 answer
   (personalbackup.js:548-549; review 1 N7). It writes the same note fields (lastOk set, skippedFiles, no stopped) as
@@ -782,7 +837,7 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   - the load given no `now` (review 3 W5): loadTable's re-check then reads Date.now, still within seconds of the
     fake t2d, so below t2d + 5 minutes.
 - **S18 Reachability and the existing checks.** engine.reachable.test.js passes with the readHeader, startTable and
-  loadTable excuses removed; sealCapFor's stays. C24, the slice (i) tests, C33 (backuprun.test.js:726-780: real pool
+  loadTable excuses removed; sealCapFor's stays. C24, the slice (i) tests, C33 (backuprun.test.js:726-778, review 5 N2: real pool
   answers through backuprun with `pool: true` and no seam, asserting their shape and take count; without
   `deps.poolRun` backuprun treats them as weekly, and it is the test 4.9's bookkeeping change is most likely to
   touch; review 4 N7) and every #12032 test in backuprun.test.js pass unchanged. Premise: grep shows engine/backuprun.js contains each of the three names. NO MUTANT, and no claim
@@ -809,16 +864,28 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
     the boundary, the coordinator's ahead within SKEW_MS): the fallback's `ctx.period` is the granted week, not
     `periodOf(now())`. The clock stays put so that the two rules answer differently: with the clock moved, a rule
     that missed `grantedPeriod` would land on the same week and the arm could not see it.
+  - CHARGED (review 5 W3; poolseal D5, :825-830): the :1714-1716 shape, built by `poolAnswer` from a raw answer with
+    top-level `chargedPeriod` the NEXT week, `manifestAsks: 2` and `askedAt` the run's now, and `pool: { end:
+    'newPeriod', fallThrough: true, reason: 'failure', newPeriod: true, grantSpent: true }`; no `grantedPeriod` and
+    no clock move, so the fallback runs in the pool run's label. The run's label slot is seeded with `manifestAsks:
+    0`. The fallback stub reads the state file before it answers: the charged week's slot holds `manifestAsks: 2`,
+    and the run's label slot holds 0.
   - CONTROL: a `weekly` ending with no clock move. The fallback runs in the pool run's label.
 
   Premise: in the first arm, `periodOf(now())` at the fall-through differs from the label (asserted in the stub); in
   the granted arm, it EQUALS the label and differs from `answer.pool.grantedPeriod`; in both, the stub's answer has
-  `pool.grantedPeriod` as stated and no top-level `newPeriod` or `grantedPeriod` (asserted on the built answer).
+  `pool.grantedPeriod` as stated and no top-level `newPeriod` or `grantedPeriod` (asserted on the built answer). In
+  the charged arm: the built answer has TOP-LEVEL `chargedPeriod` (the next week, unlike the label) and `manifestAsks:
+  2` (asserted on the built answer: both are in POOL_TOP_KEYS, backupsnapshot.js:156), and `periodOf(now())` at the
+  fall-through equals the label (asserted in the stub), so the two slots are different slots.
   Mutants: the fallback kept in the pool run's label. The first arm goes red (its `ctx.period` is the old week, which
   the real snapshot would refuse at backupsnapshot.js:1079 with no `grantedPeriod`). `grantedPeriod` read from the
   TOP level of the answer (as backuprun.js:313 reads a weekly one): the granted arm goes red (undefined, so
   `periodOf(now())`, the old week). The new label's state write removed: the naming-key assertion goes red (the file
-  has no slot for the new week).
+  has no slot for the new week). The pool fall-through's ending write made with its own `withRun` over the unmoved
+  `p`, bypassing the shared function's chargedPeriod move: the charged arm goes red (the 2 are in the run's slot).
+  The move run AFTER the fall-through write: the charged arm goes red too (the file the stub reads has the 2 in the
+  run's slot, whatever memory holds afterwards).
 
 Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 
@@ -1079,3 +1146,34 @@ fold goes past or differs from the suggested fix, it is recorded here.
   part, section 4: backuppoolwalk, backupkeys, backupupload and backupsnapshot; backuppooltable and backuppoolextend
   dropped), N4 (the source hash changes once, section 4), N5 (S2's exact deadline and its 5-minute mutant, with a
   constant `deps.now`), N6 (S9 seeds `accessFaultSince`), N7 (C33 in S18), N8 (4.4: each step its own catch).
+
+## 15. Round 5 calls
+
+Review round 5 (sonnet, blind, on a40dd4f024): 0 BLOCKER, 4 WARNING, 0 CONVENTION, 7 NIT. Every finding was read
+against the code at the cited lines before it was folded. All eleven are true and folded; none is judged wrong, so
+none is rejected. Where the fold goes past or differs from the suggested fix, it is recorded here.
+- W1 (:309 is not a write): true, backuprun.js:309 is `withRun` into a local, and :312 only sets `ref.state`. 4.1 now
+  lists the four later writes that persist and when each runs, and 4.9's bullet names :158. PAST the suggested fix:
+  a throw out of snapshotStep also skips :158 (runPaired's catch, :168-169), named beside `ref.unwritable`. The
+  two-class rule was re-checked against the four writes and stands: its support was never :309 itself but that
+  every later write is built from `ref.state`, which holds for all four (beforeManifest :261, the checkpoint :282,
+  the pre-take write :229, the final write :157-158).
+- W2 (a throwing compaction unchecked): folded as two arms on S7's harness, one rejecting and one throwing
+  synchronously. The synchronous arm is past the suggested fix: the real compact always answers a promise (:588,
+  through `serial`), so a `.catch()` on the promise would pass the rejecting arm and let a synchronous throw from a
+  wrapper or a later refactor escape; that is the second mutant, and it changes behaviour (a second take, or no ok).
+- W3 (chargedPeriod on a fall-through): folded as S19's charged arm, with the clock kept before the boundary so the
+  fallback's slot and the charged slot are different slots (with the clock moved, the fallback would run in the
+  charged week and the mutant could land the 2 in the right slot by accident). A second mutant, the move run after
+  the fall-through write, is observed from inside the fallback stub.
+- W4 (S6's stub loadTable never called): true, loadTable runs only on MATCH and ADOPT. Of the two options, the
+  wrapped readHeader, not a seeded MATCH: readHeader runs on every 2d reading without `rotationOwed`, so S6's other
+  arms keep their fresh harness, and its mutant moves the run-mark write after the reading. The `rotationOwed` path
+  has no table call before its rotation write, so its ordering is pinned only by the write count (the mark, then the
+  rotation): a stated gap, harmless since that path makes no table call a crash could repeat.
+- NITs, all true and folded: N1 (poolfake :190-191, :142-153), N2 (:726-778), N3 (S3's replayed-twice route count),
+  N4 (S6's pool-off and `tableKeyId` rejected-write arms, one mutant each), N5 (4.4's load-error sentence; S11's
+  `mismatch` arm), N6 (S15's `askedAt` seed and its named failure arm and mutant), N7 (section 3's exception for
+  stripState). On N5, the plan keeps `mismatch` as a rotationOwed source, which the parent's list (poolup :118-121)
+  does not name word for word: a header that no longer matches the block is read here as a body that fails to
+  validate. It costs at most one rotation the next 2d's own MISMATCH reading would have made anyway.
