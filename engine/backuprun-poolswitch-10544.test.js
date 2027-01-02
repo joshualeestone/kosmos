@@ -214,6 +214,20 @@ test('S3 a null period is not skew; a period unlike the label is, and the observ
   await probeArm({ period: 'none' }, {});
   await probeArm({ period: 7 }, {});
   await probeArm({ period: snap.periodOf(NOW + WEEK_MS) }, { skew: true });
+  // backuprun's own admit guard, past a probe (the seam) that admits with no period: weekly, no skew.
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  const flags = [];
+  const take = stubTake();
+  await runWith(P, { poolProbe: async () => ({ admit: true, period: null, remaining: { objects: 1, bytes: 1 } }), takeSnapshot: take, poolRunFlags: (f) => flags.push(f) });
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
+  assert.deepEqual(flags, [{ periodSkew: false }], 'a null period past the probe is not skew');
+  // The probe's own rule, alone: a null period answers weekly, never admit.
+  for (const period of ['none', 7]) {
+    const r = await ps.probe(relayStub({ period }).macRequest, { owner: 'o/m', epoch: '1', bucket: null });
+    assert.equal(r.admit, undefined, `probe(${period}) does not admit`);
+    assert.equal(r.weekly, true);
+  }
 });
 
 test('S5 what stops a pool run before the probe: a weekly mark, poolListsUsedUp, poolOffUntil ahead, 33 requests; 32 probes', async () => {
