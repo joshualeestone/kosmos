@@ -1608,6 +1608,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     // 2. Every chunk a file names is stored (a guard: every queued item is stored or the run already ended).
     for (const f of files) for (const n of f.chunks) if (!(n in stored)) return poolEnd('weekly', 'a chunk the manifest names has no stored key');
     // 3. The distinct pool names fit one manifest, before a seal is spent (uploadManifest would refuse it only after).
+    //    Behind today's JSON budget (and MAX_FILES) this guard is unreachable in production; it stays as a guard against
+    //    spending a seal if that budget ever grows. deps.maxPoolPerManifest is a test seam only.
     const poolList = Object.keys(stored);
     if (poolList.length > pos(deps.maxPoolPerManifest, MAX_POOL_PER_MANIFEST)) return poolEnd('weekly', TOO_MANY_POOL_WHY);
     // 4. A bucket is known: the manifest goes to the pool chunks' bucket.
@@ -1866,5 +1868,5 @@ module.exports = {
   indexCapFor, sealOffThread, MANIFEST_JSON_BUDGET, PLAN_MANIFEST_JSON_BUDGET, periodOf, memberKeyIdOf, listFiles, listRoots, rootsOf, readListed, looksLikeText, yielder, takeSnapshot, rootNameProblem, MAX_FILE, MAX_TEXT, BATCH_BYTES, MAX_FILES, POOL_BATCH_ITEMS,
   poolAnswer,   // exported for its unit check (C17): no reachable ending today carries a key outside the named flags
   // kosmos#10544 c3a2: exported for C1 (the two hashes) and for the checks that assert a stop's exact sentence.
-  poolContentHash, contentHash, TOO_MANY_POOL_WHY, NO_BUCKET_WHY, MANIFEST_BYTES_WHY,
+  poolContentHash, contentHash, TOO_MANY_POOL_WHY, NO_BUCKET_WHY, MANIFEST_BYTES_WHY, POOL_ROOM_WHY,
 };
