@@ -26,8 +26,8 @@
  * A torn last line (no newline: a crash mid-append) is dropped, and the next append cuts it off the file first. Any other
  * line that does not parse or validate fails the load with code 'corrupt' (the caller sets rotationOwed); a read error
  * (EIO, EMFILE) fails it with code 'io' and owes nothing; a step past its deadline fails with code 'deadline'; a header
- * that is not the block's fails it with 'mismatch' (a reading, taken first); a table too large for one string fails
- * with 'toolarge' (a caught failure, owing nothing). Every step is asynchronous and yields every LINES_PER_TURN
+ * that is not the block's fails it with 'mismatch' (a reading, taken first); a table past the caller's byte cap, or too
+ * large for one read or one string, fails with 'toolarge' (the 2d caller sets rotationOwed, poolswitch D12). Every step is asynchronous and yields every LINES_PER_TURN
  * lines, so a large table never holds the event loop.
  *
  * fileFor(org, member)            the table's path (backupstate.tableFileFor: the state file's name with .pooltable)
@@ -39,7 +39,9 @@
  *   backupstate.readState, which owns this path (tableFileFor), so neither module requires the other's reads.
  * startTable(org, member, block)  an empty table for the block (header only), replacing any file there: FRESH, MOVED and
  *                                 STRAY. The caller records tableKeyId only after it resolves
- * loadTable(org, member, block, { deadlineMs, now }) -> table: the MATCH case. Throws coded errors as above
+ * loadTable(org, member, block, { deadlineMs, now, maxBytes }) -> table: the MATCH case. Throws coded errors as above.
+ *                                 maxBytes (a positive safe integer; absent or anything else is no cap): a file larger
+ *                                 fails 'toolarge' before it is read (kosmos#10544 poolswitch D12)
  * table.entry(name) -> Promise of a copy { proved: proof | null, seals: [seal], aside: [seal] }, or null for no entry
  * table.setAside(name): c2a's set-aside, answering the seal set aside, or false
  * table.addSeal / prove / demote / drop: append the record, then change memory (one job at a time per path, compaction
@@ -772,6 +774,9 @@ async function startTable(org, member, block) {
 async function loadTable(org, member, block, opts = {}) {
   const clock = typeof opts.now === 'function' ? opts.now : Date.now;
   const deadline = Number.isFinite(opts.deadlineMs) ? opts.deadlineMs : Infinity;
+  // kosmos#10544 poolswitch D12: the caller's byte cap, judged from the lstat before the read; anything but a positive
+  // safe integer is no cap, so callers that pass none are unchanged.
+  const maxBytes = Number.isSafeInteger(opts.maxBytes) && opts.maxBytes > 0 ? opts.maxBytes : Infinity;
   const f = fileFor(org, member);
   refuseUnsettled(f);
   const gen = genOf(f);            // taken before the read: a write that lands during it makes this table stale
@@ -781,12 +786,16 @@ async function loadTable(org, member, block, opts = {}) {
     const st = await within(fs.promises.lstat(f, { bigint: true }), deadline, clock, 'load');
     if (!st.isFile()) throw coded('corrupt', 'the name table is not a file');
     ino = st.ino;
+    // st.size is a BigInt ({ bigint: true }); Number() of a table's size is exact far past any cap.
+    if (Number(st.size) > maxBytes) throw coded('toolarge', 'the name table is past its load cap');
     buf = await within(fs.promises.readFile(f, { flag: fs.constants.O_RDONLY | (NOFOLLOW || 0) }), deadline, clock, 'load');
   } catch (err) {
-    if (err && (err.code === 'corrupt' || err.code === 'deadline')) throw err;
+    if (err && (err.code === 'corrupt' || err.code === 'deadline' || err.code === 'toolarge')) throw err;
     if (err && err.code === 'ERR_FS_FILE_TOO_LARGE') throw coded('toolarge', 'the name table is too large to read', err);
     throw coded('io', 'the name table could not be read', err);
   }
+  // The backstop: the cap bounds what was READ, not only what lstat saw.
+  if (buf.length > maxBytes) throw coded('toolarge', 'the name table is past its load cap');
   await turn();
   if (clock() > deadline) throw coded('deadline', 'the name table load passed its deadline');
   // The whole lines end at the last newline BYTE (review a2 round 1: counted in decoded text, a stray invalid UTF-8 byte

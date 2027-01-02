@@ -910,3 +910,61 @@ test('C15: setPending keeps a copy of the names (a later push to the caller\'s a
   t.setPending(null);
   assert.equal(t.pending, null);
 });
+
+/* kosmos#10544 poolswitch S20 (plan poolswitch-10544.md section 7): loadTable's byte cap, judged from the lstat before
+   the read, with a backstop on the bytes read. */
+async function cappedTable() {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  await t.addSeal(name(1), seal(1));
+  await t.addSeal(name(2), seal(2));
+  const f = pt.fileFor(org, member);
+  const N = fs.lstatSync(f).size;
+  assert.ok(N > 10, 'premise: the table file has content');
+  return { org, member, b, f, N };
+}
+function countReads(f) {
+  const real = fs.promises.readFile;
+  const log = { reads: 0 };
+  fs.promises.readFile = function (p, ...rest) { if (p === f) log.reads += 1; return real.call(this, p, ...rest); };
+  log.restore = () => { fs.promises.readFile = real; };
+  return log;
+}
+test('poolswitch S20: a cap below the file refuses toolarge before the read; at the file loads; a bad cap is no cap', async () => {
+  const { org, member, b, f, N } = await cappedTable();
+  assert.ok(await (await pt.loadTable(org, member, b)).entry(name(1)), 'premise: the no-option load succeeds on this file');
+  const log = countReads(f);
+  try {
+    await assert.rejects(pt.loadTable(org, member, b, { maxBytes: N - 1 }), (e) => e.code === 'toolarge');
+    assert.equal(log.reads, 0, 'the cap is judged before the read');
+    const t = await pt.loadTable(org, member, b, { maxBytes: N });
+    assert.ok(await t.entry(name(1)) && await t.entry(name(2)), 'at the cap the file loads, with its names');
+    assert.equal(log.reads, 1);
+    for (const bad of [undefined, null, 0, -1, NaN, '5']) {
+      const opts = bad === undefined ? {} : { maxBytes: bad };
+      const tt = await pt.loadTable(org, member, b, opts);
+      assert.ok(await tt.entry(name(2)), `maxBytes ${String(bad)} loads, as no cap`);
+    }
+  } finally { log.restore(); }
+});
+test('poolswitch S20: the backstop refuses a read longer than the cap when lstat said less', async () => {
+  const { org, member, b, f, N } = await cappedTable();
+  const log = countReads(f);
+  const realLstat = fs.promises.lstat;
+  const seen = { lstat: 0, isFile: null };
+  fs.promises.lstat = async function (p, ...rest) {
+    const st = await realLstat.call(this, p, ...rest);
+    if (p !== f) return st;
+    seen.lstat += 1;
+    const out = Object.assign(Object.create(Object.getPrototypeOf(st)), st, { size: BigInt(N - 2) });
+    seen.isFile = out.isFile();
+    return out;
+  };
+  try {
+    await assert.rejects(pt.loadTable(org, member, b, { maxBytes: N - 1 }), (e) => e.code === 'toolarge');
+    assert.equal(seen.lstat, 1, 'premise: the wrapped lstat was called for the table');
+    assert.equal(seen.isFile, true, 'premise: the wrapped stat keeps its prototype');
+    assert.equal(log.reads, 1, 'the lstat check passed and the file was read');
+  } finally { fs.promises.lstat = realLstat; log.restore(); }
+});
