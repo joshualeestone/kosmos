@@ -2,7 +2,8 @@
 
 Parent plan: `.claude/plans/poolup-10544.md` (version 5.23), "Order of work" item d (:441-467). Base: origin/main
 ccb15b3dd7, with c3a1, c3a2, c3a3 and c3b merged. Every file:line below is at that base and was read before it was
-cited. Written 2027-01-02 (05:28 CST). Review round 1 folded 2027-01-02 (05:44 CST): section 11.
+cited. Written 2027-01-02 (05:28 CST). Review round 1 folded 2027-01-02 (05:44 CST): section 11. Review round 2
+folded 2027-01-02 (05:58 CST): section 12.
 
 ## 0. The call in one paragraph
 
@@ -20,7 +21,7 @@ it is d4, and only d4 may open the gate.
 | slice | what | why apart |
 |---|---|---|
 | **d1** (this plan) | the pool run and its weekly fall-through in backuprun, section 2a to 2e, every ending's state write, compaction at a successful end, the answer the caller sees; pool mode reachable only through a test seam (memory gate closed) | the one coherent unit that can be tested end to end through backuprun with the real takeSnapshot |
-| d2 | the stat cache writes of WEEKLY runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190: advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught); stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
+| d2 | the stat cache writes of WEEKLY runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190: advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught); stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest COUNTER's undercount under replays (poolseal :302-305, section 12 W2) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
 | d3 | the fill pass (parent 2f, :307-334): the second probe, the fill-done mark, the residual test, a fill budget from `allowance`; parseExtend gains `allowance` (backupupload.js:789-790 parses only `remaining`); storedMatches' excuse (engine.reachable.test.js:28) resolved | needs d2's weekly entries to ever start (parent :160-162), and a relay field no Mac code reads yet |
 | d4 | the memory gate (section 6 below): part (i) and part (ii) measured as the gate defines them, the work that brings both under 1 GiB, and the one-line change that opens the gate | the only slice allowed to turn pool mode on; its figures are its evidence |
 
@@ -40,7 +41,8 @@ backuprun (weakest premise D1).
 | memory gate, (i) and (ii), in-flight PUT measured before relying on (ii) | poolup :445-460; poolseal :625-642, :801-806, :910-913; c3a3 decisions D12 | d4; d1 keeps the gate closed (D1) |
 | the pool run's worst case reserves 8 manifest bounds, not 4; d edits parent 2e with the gate | poolup :464-465; poolseal :875-879, :893-895 | d1 (section 4.6; the parent's 2e text is edited in d1's PR) |
 | whether the weekly fallback's weeklyCost reserves 8 manifest bounds | poolseal :895-897 | d1: it does (D5) |
-| the replay reserve: replayed extend objects, replayed grant objects and bytes | poolup :466-467; poolseal :880-885, :899-901 | d1 (section 4.6, D6) |
+| the replay reserve: replayed extend objects, replayed grant objects and bytes | poolup :466-467; poolseal :880-885, :899-901 | d1 (section 4.6, D6), for the POOL run; the weekly fallback's replayed chunk grants are not reserved, a stated residual (D5, section 10 premise 4) |
+| the manifest COUNTER's undercount under replays (the relay counts `m:<period>` per granted delivery, the Mac one per ask), beside MANIFEST_RESERVE | poolseal :302-305, :897-898 | d2 (section 12, W2); until then a stated residual, absorbed by ASK_CAP's 10 of 50 as today |
 | compaction before the state write that records the manifest, for complete and unchanged | poolseal :608-615; poolunch :307-308, :854-855 | d1 (section 4.8) |
 | the period marks for poolLists, abandon, poolOff (a day) and P4's weekly mode; accessFaultSince from access; rotation on moved bucket; sealed dropped on a fall-through with demotions | poolseal :890-892 | d1 (section 4.7) |
 | lastSealed passed to a pool run | poolunch :851 | d1 (section 4.5) |
@@ -52,15 +54,15 @@ backuprun (weakest premise D1).
 | a pool `newPeriod` answer: d decides the fallback's period | poolmode :700-702 (D17) | d1 (D3) |
 | `pool.measuredStop` never kept; the fallback's stop is the one kept | poolmode :165-172 | d1: backuprun keeps only top-level measuredStop (backuprun.js:292), which a pool answer never carries |
 | gate counts concrete, never null | poolmode :634-636 (D11) | d1 (D9) |
-| the pass re-gate reads `asked === 0` as "the pass sent nothing" | poolmode :709-714 (D18) | d1 (section 4.6) |
+| the pass re-gate reads `asked === 0`, never a null remaining, as "the pass sent nothing" | poolmode :709-714 (D18) | d1 (section 4.6): the re-gate closure reads neither `asked` nor `remaining` (the snapshot ignores a re-gate's remaining, backupsnapshot.js:175, :930), so d never treats a null remaining as a figure |
 | re-gate rows, not names; every `names` demotion re-prices the WEEKLY cost, allProved decides whether the pool cost rose too | poolmode :720-723, :411-416 | d1 (section 4.6, check S14) |
 | worst case counts every extendNames name once, on top of 2e's per-file figure | poolmode :730-735 | d1 (section 4.6) |
 | the discounted pre-check (pool only removes cost from today's pre-check) | poolmode :585-594, :724-727 | DROPPED from d (no slice of d owns it): c2c's undiscounted pre-check stands (poolmode D2), and d1's PR edits parent 2e's "the pool only REMOVES cost from it" sentence (poolup :280-283) to say so, in the same edit as the 8 bounds (section 4.6) |
 | chargedPeriod handled before the fallback re-reads | poolseal :825-830 (D5) | d1 (section 4.9) |
 | `uploaded`/`reused` on a pool answer ("d owns what a person is shown") | poolseal :819-822 (D9) | d1: left at 0, no reader shows them (section 5) |
 | the table d hands in has all twelve methods | poolseal :603-607 | d1: it is the real loadTable/startTable table (check S2) |
-| the relay authenticates the account backuprun puts in ctx.member | poolmode :612-615 (D5) | d1 checks the Mac's half (owner = `${org}/${member}`, check S2); the relay's half is the drill's |
-| a pool `newPeriod` with no `grantedPeriod` (walk-end crossing, backupsnapshot.js:1632; `outlastsChunks`, :1709; the context check, :1079) | poolmode :700-702 | d1 (section 4.9, check S19) |
+| the relay authenticates the account backuprun puts in ctx.member | poolmode :612-615 (D5) | d1 checks the Mac's half (`ctx.org` and `ctx.member` the pair's in the pool take's input, from which takeSnapshot builds poolOwner, backupsnapshot.js:1218; check S2); the relay's half is the drill's |
+| a pool `newPeriod` with no `grantedPeriod` (walk-end crossing, backupsnapshot.js:1632; `outlastsChunks`, :1709; a manifest stored under the next period's key, :1714-1716) | poolmode :700-702 | d1 (section 4.9, check S19) |
 | readHeader, startTable, loadTable excuses come off; sealCapFor stays | engine.reachable.test.js:24-27 | d1 removes the three; sealCapFor waits for d2 |
 
 ## 3. The switch and the memory gate (d1)
@@ -102,7 +104,10 @@ Who calls what (review 1 N2): backuprun makes every STATE write, and the module 
   test that wraps `compact` does it on the table its stub loadTable or startTable answers (S7).
 - `deps.poolGateFor`, the gate factory, defaulting to the module's `gateFor` (S12 makes it throw; S15 uses the real
   one, driven to go false by a small probe `remaining`).
-- Both are documented in backuprun's deps list (backuprun.js:43-44), beside `pool` and `poolRun`. No production caller
+- `deps.poolProbe` and `deps.poolConsumeLeftover`, defaulting to the module's `probe` and `consumeLeftover`
+  (review 2 W6, N6). backuprun reads them from `deps` at the call, never a module export destructured at require time,
+  so S12 can make each throw from outside askSigned's own catch.
+- All four are documented in backuprun's deps list (backuprun.js:43-44), beside `pool` and `poolRun`. No production caller
   passes either.
 
 ### 4.1 Where it sits in snapshotStep
@@ -116,9 +121,10 @@ The pool run answers one of two things to snapshotStep:
 - `{ fellThrough: true }`: the ending's state write is done; snapshotStep re-reads the period record and runs today's
   weekly take, in the same tick (4.9).
 - `{ weekly: true }`: every other case (the gate closed, the seam off, a mark, a probe that does not admit, a throw,
-  and every 2d ending short of the take: a rotation, a `tableKeyId` write, a load that fails). It may have made state
-  writes: none (the gate closed, a mark), one (a pool-off), or two (2d's run mark, then the rotation, the `tableKeyId`
-  write or the failure mark that clears it). Whenever it made any, snapshotStep RE-READS before today's take (4.9,
+  and every 2d ending short of the take: a rotation, a `tableKeyId` write that FAILS, a load that fails). A
+  `tableKeyId` write that succeeds goes on to the take (4.4), with `p` still valid, since that write touches only the
+  block (review 2 W5). It may have made state writes: none (the gate closed, a mark), one (a pool-off), or two (2d's
+  run mark, then the rotation or the failure mark that clears it). Whenever it made any, snapshotStep RE-READS before today's take (4.9,
   "Re-reading after any pool write"), so today's take never runs on a `p`, `cur` or block taken before them.
 
 ### 4.2 2a: the leftover run mark, and the switch-level checks
@@ -127,7 +133,7 @@ The pool run answers one of two things to snapshotStep:
   has `runStarted` non-null, the mark is CONSUMED in that same write (parent 2a, :247-254): kind `run` marks its
   period `weekly: 'failure'` ONLY when that period's mark has no reason yet (a recorded choice is never replaced);
   kind `fill` has no further effect; `runStarted` is set null. It never touches accessFaultSince (parent :250-252).
-  The transition is a pure function, `consumeLeftover(block)`, caught: a throw leaves the block as read and the run
+  The transition is a pure function, `consumeLeftover(block)`, called as `deps.poolConsumeLeftover` (section 4), caught: a throw leaves the block as read and the run
   goes on (parent section 2, :234-242).
 - Then, before the probe, the run is weekly (`{ weekly: true }`, nothing sent, nothing written) when any holds:
   `poolOffUntil` is ahead of `now()`; the label's mark has a `weekly` reason or `poolListsUsedUp`; the write at :229
@@ -138,7 +144,9 @@ The pool run answers one of two things to snapshotStep:
 
 ### 4.3 2b: the probe
 
-- `probe(macRequest, { owner: `${pair.org}/${pair.member}`, epoch: String(k.epoch), bucket })` in the new module: one
+- `probe(macRequest, { owner: `${pair.org}/${pair.member}`, epoch: String(k.epoch), bucket })` in the new module
+  (called as `deps.poolProbe`, inside 4.10's catch; owner checks keys in an answer only, and a probe's answer holds
+  none, so no probe body carries it): one
   fresh random 64-hex name (crypto.randomBytes(32)), sent first to /extend with `floorMs: null` (askExtend,
   backupupload.js:797-805; parseExtend refuses any extension in a probe answer, :758-759) and then to the pool-head
   route (askPoolHead, :898-909). Both spend nothing. `bucket` is the block's, wrapped `{ prefix }` or null.
@@ -201,24 +209,36 @@ disk exactly as a weekly run's are.
 
 ### 4.6 2e: the gate and the re-gate arithmetic
 
-`gateFor({ remaining, planGb, maxFile })` in the new module answers `{ poolGate, poolRegate }`, two closures over
-one run's memory. Units are the RELAY's (objects, sealed bytes), the same for a plan and a company (parent :283-286).
-Per file f of the gate view (view.files[i] with view.predictions[i], backupsnapshot.js:891-893; rows from predictFiles,
-backuppoolpredict.js:28, :44-56):
+`gateFor({ remaining })` in the new module answers `{ poolGate, poolRegate }`, two closures over one run's memory.
+`maxFile` is the gate view's (`view.maxFile`, backupsnapshot.js:1264, the snapshot's own `deps.maxFile || MAX_FILE`,
+:1029), never a figure from backuprun; planGb plays no part, since every figure below is a bound in relay units, not
+a plan's average (review 2 N4). Units are the RELAY's (objects, sealed bytes), the same for a plan and a company
+(parent :283-286). Per file f of the gate view (view.files[i] with view.predictions[i], backupsnapshot.js:891-893;
+rows from predictFiles, backuppoolpredict.js:28, :44-56):
 - UPPER(f): objects `chunksMax(f, maxFile)`, bytes `f.size > maxFile ? 0 : sealedMax(2 * f.size) + chunksMax * 4148`
   (the shape of backupsnapshot.js:1137-1140 and :1205; chunksMax and sealedMax at :806 and :126, exported by d1).
 - KNOWN(f): a predicted row: `row.chunks` objects and `row.sealedBytes` bytes; a skipped row: 0 and 0; an unpredicted
   row: UPPER(f).
-- MANIFEST BOUND M (objects 1 a grant; bytes `sealedMax(1024 + sum over files of upperBound-shape with the file's
-  chunk count n + sum over view.skipped of entryBytes)`): upperBound's shape (backupsnapshot.js:807-812) with
-  `n` the row's chunk count when predicted, chunksMax otherwise, and the real `view.keyLen` in place of MAX_KEY_LEN.
-  Never the JSON budget (parent :288-290).
-- weeklyCost = sum of KNOWN(f) + **8** x M (D5: 2 x (MAX_REGRANTS + 1), replays charged twice as on the pool side).
+- TWO MANIFEST BOUNDS (review 2 B1), each objects 1 a grant and bytes `sealedMax(1024 + sum over files of
+  upperBound-shape with the file's chunk count n and key length L + sum over view.skipped of entryBytes)`:
+  upperBound's shape (backupsnapshot.js:807-812) with `n` the row's chunk count when predicted, chunksMax otherwise.
+  Never the JSON budget (parent :288-290). They differ only in L:
+  - M_pool, the POOL manifest's: L = `view.keyLen`, the pool key's exact length
+    (`${org}/${member}/${epoch}/pool/<name>`, backupsnapshot.js:189, :1219).
+  - M_weekly, the FALLBACK's manifest: L = MAX_KEY_LEN (:132), as upperBound itself charges (:811). A weekly key's
+    fourth segment is the period label (keyProblem, :293-299: "2027-W01" is 8 bytes against "pool"'s 4), and its last
+    segment is the relay's, whose length no Mac code fixes; but the snapshot refuses every weekly objects key longer
+    than MAX_KEY_LEN, reused from the index (:1100) or newly granted (:1362). So MAX_KEY_LEN bounds every entry the
+    fallback's manifest can hold, whatever the relay builds. `view.keyLen` does not: every weekly entry would be at
+    least 4 bytes past it, and the per-file fixed slack absorbs that only for files under about 50 + pathJson/4 chunks.
+- weeklyCost = sum of KNOWN(f) + **8** x M_weekly (D5: 2 x (MAX_REGRANTS + 1), replays charged twice as on the pool
+  side). The per-file part is NOT doubled for the fallback's replayed chunk grants (review 2 W1): a stated residual,
+  D5.
 - worstCase = sum over files NOT all-proved of UPPER(f), times 2 for the replay reserve (D6); plus
   `2 x view.extendNames.length` objects (every name the pass sends, once, then its replay; this covers all-proved
   files' short names, so an all-proved file adds nothing else, poolmode :730-735); plus one object per listed name
   (the stale re-extend, parent :287-288: the sum of each row's chunk count, or chunksMax unpredicted), times 2
-  (replay); plus **8** x M (poolseal :875-879).
+  (replay); plus **8** x M_pool (poolseal :875-879).
 - poolGate(view): `{ go: true, worstCase, weeklyCost, remaining }` when worstCase + weeklyCost fit `remaining` in
   both units (parent :299); else `{ go: false }`, which the snapshot ends `choice` (backupsnapshot.js:894-896), reason
   choice. `remaining` is the probe's, copied.
@@ -232,9 +252,10 @@ backuppoolpredict.js:28, :44-56):
     "d must re-price it", whatever allProved says).
 
   The closure keeps, from the gate's view, the path-to-file map, three per-file flags (`weeklyUpper`: the file's
-  weekly part is UPPER; `worstUpper`: its pool part is UPPER; `nUpper`: its chunk count in M and the listed-name term
-  is chunksMax), and the running sums those flags feed. The sums are the un-sealed inner sum S of M, so M's bytes are
-  re-derived as `sealedMax(S)` after each change, never added as deltas of sealed sizes. At the gate:
+  weekly part is UPPER; `worstUpper`: its pool part is UPPER; `nUpper`: its chunk count in both manifest bounds and the listed-name term
+  is chunksMax), and the running sums those flags feed. Among the sums are the two un-sealed inner sums, S_pool of
+  M_pool and S_weekly of M_weekly (the same per-file n, with its own L), so each bound's bytes are re-derived as
+  `sealedMax(S)` after each change, never added as deltas of sealed sizes. At the gate:
   `weeklyUpper = worstUpper = nUpper` = not predicted, and `worstUpper` is also true for a row that is not all-proved.
   Per demotion entry, in the view's order, each flag is set at most once (so a path reported twice, or as `pass` and
   then `names`, is priced once per flag):
@@ -243,18 +264,29 @@ backuppoolpredict.js:28, :44-56):
     allProved false it is already true).
 
   Setting a flag moves that file's part of the sums from its KNOWN figure to UPPER. For `nUpper`, it moves the file's
-  share of S and of the listed-name term from the row's chunk count to chunksMax. So after a `names` demotion:
-  - weeklyCost rises by UPPER(f) minus KNOWN(f), plus 8 x the rise in M;
-  - worstCase rises by 2 x (chunksMax minus the row's count) listed-name objects, plus 8 x the rise in M, plus (only
-    when allProved) 2 x UPPER(f).
+  share of S_pool, of S_weekly and of the listed-name term from the row's chunk count to chunksMax. So after a `names`
+  demotion:
+  - weeklyCost rises by UPPER(f) minus KNOWN(f), plus 8 x the rise in M_weekly;
+  - worstCase rises by 2 x (chunksMax minus the row's count) listed-name objects, plus 8 x the rise in M_pool, plus
+    (only when allProved) 2 x UPPER(f).
 
   Both only ever rise: every flag starts false or true and only moves to true, and UPPER is never below KNOWN (the
   per-file move is taken as `max(0, UPPER - KNOWN)` in each unit, so a row claiming more than its upper bound cannot
   lower a total). A demoted path not in the gate's map answers `{ go: false }`: the snapshot ends `regate` and falls
-  through, never priced too low. `view.asked === 0` is read as "the pass sent nothing" (poolmode D18). Otherwise the
-  answer is `{ go: true, worstCase, weeklyCost }`, and the snapshot's roomLeft decides (backupsnapshot.js:1232,
-  backuppoolextend.js:117-123). A re-priced weeklyCost that no longer fits ends the run `budget`, and it falls
-  through while the weekly room is still whole.
+  through, never priced too low. The closure reads neither `view.asked` nor `view.remaining` (review 2 N3): the
+  snapshot ignores a re-gate's remaining (answerCopy, backupsnapshot.js:175; doc :930) and the walk's re-gates always
+  pass asked 0 (:1453, :1668), so the only use D18 guards, a null remaining read as a figure, cannot happen in d.
+  Otherwise the answer is `{ go: true, worstCase, weeklyCost }`, and the snapshot's roomLeft decides
+  (backupsnapshot.js:1232, backuppoolextend.js:117-123).
+- WHAT THE RE-PRICE BUYS, AND WHAT IT DOES NOT (review 2 W3, section 12). The rise is DETECTED, not RESERVED. A
+  re-priced weeklyCost that no longer fits ends the pool run `budget` before it spends more. But the relay's room
+  left is then only what the gate reserved for the fallback (weeklyCost at the KNOWN figure) plus what the pool run
+  did not spend of its worstCase. The fallback fits only if that unspent reservation covers the rise. When it does
+  not, the relay's 429 refuses the fallback, the run answers the weekly fallback's refusal, and that period's backup
+  waits: the parent's residual (poolup :297-299), narrowed, not closed (section 10, premise 4). Reserving the rise at
+  the first gate was rejected: which files the walk will demote is not known there, so reserving it means pricing
+  every predicted file's weekly part at UPPER, which is the upper-bound gate that review 16 found shut most trees out
+  (poolup :295-296) and which fails the parent's 70 percent check (poolup :481-482).
 - d1's PR edits parent 2e (poolup :286-296) to say 8 manifest bounds and the replay reserve, as poolseal :878 asks.
 
 ### 4.7 Every ending, and what its one state write records
@@ -273,7 +305,7 @@ with the answer's withRun (backupstate.js:537-572) in the SAME state write, so a
 | breaker | failure; poolOffUntil = now + 7 days (parent :221-223) | as today | fall through |
 | poolOff | failure; poolOffUntil = now + DAY | as today | fall through |
 | poolLists | failure; `poolListsUsedUp: true` | as today | fall through |
-| rotate, or moved with `moved: 'bucket'` | ROTATE: a new naming key, bucket null, label into rotations (newest 8), rotationOwed null, tableKeyId KEPT (so the next 2d reads MOVED, parent :200), failure; if another rotation in `rotations` is within 8 periods of the label (a periodEndMs difference of at most 8 x WEEK_MS, backuppoolwalk.js:80), poolOffUntil = now + 28 days (parent :224-225) | sealed DELETED | fall through |
+| rotate, or moved with `moved: 'bucket'` | ROTATE: a new naming key, bucket null, label into rotations (newest 8), rotationOwed null, tableKeyId KEPT (so the next 2d reads MOVED, parent :200), failure; if another rotation in `rotations` is within 8 periods of the label (both inside 8 consecutive periods: a periodEndMs difference BELOW 8 x WEEK_MS, so at most 7 weeks, backuppoolwalk.js:80; review 2 N5), poolOffUntil = now + 28 days (parent :224-225) | sealed DELETED | fall through |
 | moved with `moved: 'epoch'` | failure only (not a rotation, parent :211-213) | as today | fall through; the fallback's grant meets otherEpoch (poolmode :143-150) |
 | newPeriod | failure (recorded under the pool run's label) | as today | fall through in the FALLBACK'S period (4.9: `grantedPeriod` when the answer carries one, else `periodOf(now())`; D3) |
 | every other end (input, predict, gate, deadline, budget, regate, weekly, member, abandon, tooManyPieces, tooLarge, nothing, threw, failed) | failure | as today | fall through |
@@ -321,12 +353,20 @@ setManifestNames, :47).
 - THE FALLBACK'S PERIOD (review 1 W4; D3): `grantedPeriod` when the pool answer is `newPeriod` and carries one, else
   `periodOf(now())` read at the fall-through. For most endings that is the pool run's label. It differs only when a
   boundary passed during the pool run. Three pool `newPeriod` sources carry no `grantedPeriod`: the crossing at the
-  walk's end (backupsnapshot.js:1632), `outlastsChunks` (:1709), and the context check (:1079). A fallback kept in the
+  walk's end (backupsnapshot.js:1632), `outlastsChunks` (:1709), and a manifest stored under the next period's key
+  (:1714-1716, which carries `chargedPeriod` instead). The context check (:1079) is not one in pool mode: it fires
+  after `past` is set (:1073) with no `pool` field, so poolAnswer ends it `failed` (:243) (review 2 N1). A fallback kept in the
   old label more than SKEW_MS (:118) past the boundary is refused at :1079 with no `grantedPeriod`, so backuprun.js:313
   does not retry, and that tick has no backup. This is the same choice today's run makes at its start
   (backuprun.js:206). The pool ending's marks stay under the pool run's label, where the pool run ran. When the
   fallback's period is a new label, it gets its slot as the loop's first read does (forPeriod, then withPeriod,
-  backuprun.js:213-218), and `label` is set to it, so the granted-week pass (:313-316) compares against it.
+  backuprun.js:213-218), and `label` is set to it, so the granted-week pass (:313-316) compares against it. Then,
+  as the loop's first read is followed by its write (:229), the state is WRITTEN before the fallback's take (review 2
+  W4): backuprun.js:21's caller duty, "the period's naming key is written BEFORE the snapshot (withPeriod, then
+  writeState), so a run that dies keeps it". Without it a fallback killed after its first chunk batches (before
+  beforeManifest, and with no checkpoint unless planGb, :195) loses the new week's naming key, and every chunk it
+  stored is unnamed. The write is caught: a failure answers as :229-232 does (`unwritable`, no take). Then the cap
+  re-check and the take.
 - RE-READING AFTER ANY POOL WRITE (review 1 W1, W2): after the fall-through write, and after every `{ weekly: true }`
   answer that made a state write (4.1), snapshotStep sets, before today's take:
   - `p = forPeriod(ref.state, label, ...)` (backupstate.js:492-503);
@@ -345,8 +385,13 @@ setManifestNames, :47).
   called, so it reserves over the re-read record.
 - The fallback then re-checks the CAP (:244) on the re-read count and answers overAllowance as today if it
   fails, but does NOT re-check the pacing (:245): the pool run just set `askedAt` (parent :32-34). 2c admitted the pool
-  run only with room for both (4.2), and one run sends at most MANIFEST_RESERVE requests (backuprun.js:325), so the
-  re-check cannot fail on this run's own count; it is kept so that no count, from any source, is ever passed.
+  run only with room for both (4.2), and one run RECORDS at most MANIFEST_RESERVE requests (backuprun.js:325; the
+  snapshot counts asks, never replayed deliveries, backupsnapshot.js:950-953), so the re-check cannot fail on this
+  run's own RECORDED count; it is kept so that no count, from any source, is ever passed. What the relay counts can be
+  more: a replayed ask costs the period's 50 two deliveries where the Mac recorded one (poolseal :302-305), so a pool
+  run and its fallback can cost up to 4 x MANIFEST_RESERVE = 16 against the 8 recorded (review 2 W2). From 32
+  recorded that is at most 48 of 50 in the tick itself; the undercount that builds up over a period is today's
+  exposure, absorbed by ASK_CAP's 10 as it is for weekly runs, and counting replays is d2's (section 2, section 8).
 - The fallback is today's take, unchanged: same input (index, bucket and `lastSealed` from the re-read `p`, the same
   priorStop, roots, planGb, `ctx.period` the fallback's period), no `pool`, the re-read block's poolNamingKey. Its answer is the tick's answer, with today's granted-week
   pass (:313-316) after it.
@@ -396,8 +441,16 @@ scratch folder, never the repo):
 1. The trees: M2's builder (60-byte files in thirds, 1,000 to a folder). Part (i): 500,000 x 3. Part (ii): the
    just-fits search re-run at d4's head for both shapes (d4 changes what the walk holds, so M2's 315,000 and 169,000
    may move).
-2. Through backuprun, not takeSnapshot alone: a SECOND run of the pool path (the first completes and compacts), so the
-   table is LOADED FROM DISK by d1's 2d (M2's was primed in memory, c3a3 decisions D5's weakest premise).
+2. The table LOADED FROM DISK (M2's was primed in memory, c3a3 decisions D5's weakest premise), by a method per part
+   (review 2 W9):
+   - Part (ii): through backuprun, a SECOND run of the pool path (the first completes and compacts), so d1's 2d loads
+     the table. The just-fits trees complete, so the first run exists.
+   - Part (i): backuprun cannot reach it. 500,000 x 3 passes MAX_POOL_PER_MANIFEST and never completes (poolup :447),
+     and at the real budget it ends `precheck` before the walk (poolseal-c3a3-m2.md, "Reached-where", row (c)), while
+     snapshotDeps forwards no maxManifestJson (backuprun.js:192-197). So part (i) is a harness over takeSnapshot with
+     the budget raised, as M2's (c) was: a primed run writes the table to disk and compacts it, and the measured run's
+     table is read back with the real loadTable, so the load is from disk. The figure is labelled "past the real
+     budget", as M2 labelled its own.
 3. Readings as M2's (heapUsed + external, each also stated; the two-gc retained readings; the synchronous no-gc peaks at
    the five memoryAt seams), PLUS an IN-FLIGHT reading: a sampler started at upload-before-ask and stopped at
    after-putManifest, reading process.memoryUsage() on a short timer (the PUT awaits the network, so timers run) and
@@ -424,8 +477,9 @@ scratch folder, never the repo):
 
 ## 7. Checks (d1)
 
-New file `engine/backuprun-poolswitch-10544.test.js` (through backuprun, with `deps.poolRun: true` unless the check says
-otherwise), and `engine/backuppoolswitch-10544.test.js` (the new module's pure parts). The fake relay is
+New file `engine/backuprun-poolswitch-10544.test.js` (through backuprun, with `deps.pool: true, deps.poolRun: true`
+unless the check says otherwise: poolRunOn also needs poolOn, which reads KOSMOS_BACKUP_POOL when `deps.pool` is
+absent, backuprun.js:328, so the switch is never left to the environment; review 2 N2), and `engine/backuppoolswitch-10544.test.js` (the new module's pure parts). The fake relay is
 test-support/poolfake-10544.js (its /extend answer carries period and remaining, :136-139; its pool-head route, :145-152);
 the probe's refusals are stubbed macRequest answers. Each check states the PREMISE that shows it reached what it tests;
 each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-10544-mutants.md` when the code lands.
@@ -437,8 +491,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
 - **S2 The seam opens it, and the input is right.** `deps.poolRun: true`, poolfake answering: the take gets `pool` with a
   table carrying all twelve POOL_TABLE_METHODS (backupsnapshot.js:192), `bucket` null for a block with none and
   `{ prefix: 'X' }` for a block with `'X'`, `deadlineMs` within 10 minutes of the run mark's `started`, `ctx.period`
-  the label, `ctx.org` and `ctx.member` the pair's, the probe's /extend and pool-head bodies carrying owner
-  `${org}/${member}` (review 1 N3), and `lastSealed` equal to `p.sealed` when askedFor matches. Premise: the coordinator log shows exactly one
+  the label, `ctx.org` and `ctx.member` the pair's (from which takeSnapshot builds poolOwner, backupsnapshot.js:1218:
+  the pin review 1 N3 asked for; no probe body carries an owner, review 2 W8), and `lastSealed` equal to `p.sealed`
+  when askedFor matches. Premise: the coordinator log shows exactly one
   /extend with one name and one pool-head with the same name before the first take. Mutant: the bucket passed as the
   plain string: red (the snapshot ends `input`, poolInputProblem :215).
 - **S3 Probe outcomes, one arm each.** backup_pool_off, the tunnel text, a 404 with no code, the pool-head's 409
@@ -502,7 +557,8 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   record after the run, and the take count (1 for complete, unchanged and precheck; 2 otherwise). Includes: access
   twice in one period (accessFaultSince kept, no pool-off) and in a later period (pool-off 7 days); a second rotation
   3 periods after the first (pool-off 28 days); the 28-day breaker's boundary at 7, 8 and 9 periods after the first
-  (7 and 8 turn the pool off, 9 does not: "within 8 periods" is a periodEndMs difference of at most 8 x WEEK_MS, review 1 N7; each arm's premise asserts that difference for its seeded labels);
+  (7 turns the pool off, 8 and 9 do not: "within 8 periods" is both inside 8 consecutive periods, a periodEndMs
+  difference below 8 x WEEK_MS, review 2 N5; each arm's premise asserts that difference for its seeded labels);
   `moved: 'epoch'` (no rotation, the key unchanged); `demoted: 1` on a fall-through, with `sealed` seeded and
   `manifestAsks: 0` in the stub answer, so withRun's own drops (a sent request, a stale index or another bucket, backupstate.js:561-566) cannot be
   what deletes it (sealed deleted). Premise per arm: the stub answered that end (its call log). Mutants, one per row
@@ -534,8 +590,10 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
 - **S12 Throws never cost the backup.** Each arm throws in BACKUPRUN'S OWN code (review 1 W8). A gate closure that
   throws is caught inside takeSnapshot (raceHook, ending `gate`) and never reaches d's catch, and a null marks field
   reads as no records, so neither is an arm here: the first is S9's `gate` row. The arms:
-  - `consumeLeftover` throwing (a leftover mark seeded; a seam on the module export);
-  - the probe call throwing (macRequest throwing synchronously on /extend);
+  - `deps.poolConsumeLeftover` throwing (a leftover mark seeded; review 2 N6);
+  - `deps.poolProbe` throwing, outside askSigned (review 2 W6). A SECOND arm, macRequest throwing synchronously on
+    /extend, is kept only to assert that it is a transient: askSigned's own catch (backupupload.js:1047) turns it into
+    a refusal with no status, so the run is weekly with no mark. It is not a catch arm, and no mutant is aimed at it;
   - `deps.poolTable.readHeader` rejecting with a TypeError;
   - `deps.poolTable.startTable` throwing (a FRESH reading);
   - `deps.poolGateFor` throwing.
@@ -555,27 +613,42 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   allProved row raises worstCase by 2 x UPPER. RE-PRICE ARMS (review 1 B1), each over one predicted row whose KNOWN is
   below its UPPER:
   - a `names` demotion with allProved FALSE: weeklyCost rises by exactly UPPER minus KNOWN in both units, plus 8 x the
-    rise in M. worstCase rises only by the listed-name and M terms, never by 2 x UPPER.
+    rise in M_weekly. worstCase rises only by the listed-name and M_pool terms, never by 2 x UPPER.
   - a `names` demotion with allProved TRUE: both rises.
   - a `pass` demotion: weeklyCost unchanged, worstCase up by 2 x UPPER.
   - the same path as `pass` and then `names`: worstCase's 2 x UPPER counted once, and weeklyCost still raised.
   - the same `names` path twice: the second call changes nothing.
   - a demoted path not in the gate's view: `{ go: false }`.
   - END TO END through the real roomLeft: a tree whose fallback fits `remaining` at the gate's KNOWN figure but not at
-    its re-priced one ends `budget` at that re-gate.
+    its re-priced one ends `budget` at that re-gate. The arm asserts the `budget` ending only, never that the fallback
+    then fits (it need not, 4.6 "What the re-price buys"; review 2 W3).
+  - THE FALLBACK'S MANIFEST BOUND (review 2 B1): a tree of predicted rows with chunks, where M_weekly (MAX_KEY_LEN)
+    exceeds M_pool (`view.keyLen`) in bytes. weeklyCost equals sum of KNOWN + 8 x M_weekly EXACTLY, and worstCase's
+    manifest term is 8 x M_pool exactly. A boundary arm at the figure: `remaining` bytes at worstCase + weeklyCost
+    admits, one byte less refuses. After a `names` demotion, the weeklyCost rise's manifest part is 8 x the rise of
+    M_weekly, not of M_pool.
 
   Premise: each arm's inputs compute the stated figure (asserted before the go), and the not-all-proved arm's row has
-  KNOWN strictly below UPPER in both units (else the rise is 0 and cannot be seen). Mutants: 4 bounds in place of 8
+  KNOWN strictly below UPPER in both units (else the rise is 0 and cannot be seen), and the B1 arm's M_weekly is
+  strictly above its M_pool in bytes (else the mutant below cannot show). Mutants: weeklyCost priced with M_pool (the
+  B1 arm and its boundary arm red); 4 bounds in place of 8
   (both boundary arms red); no replay double (red); extendNames counted twice (red); weeklyCost unchanged at a re-gate
-  (the allProved-false arm and the end-to-end arm red); M not re-derived after a names demotion (the rise arms red by
+  (the allProved-false arm and the end-to-end arm red); M_pool or M_weekly not re-derived after a names demotion (the rise arms red by
   the M term); the pass-then-names dedupe dropped (that arm red).
 - **S15 A go-false gate is choice.** The real takeSnapshot (S7's wrapper) and the REAL gate from `gateFor`, driven to
   go false by a probe `remaining` too small for the tree (poolfake's `extendRemaining` option, poolfake-10544.js:191), with `deps.poolGateFor`
-  wrapping the real factory only to count calls (review 1 W6). The label is `weekly: 'choice'`, and the fallback's ok
-  write sets `weeklyByChoice: true`. A failure period's weekly ok never sets it. UNCHANGED ARM (review 1 W10): a
+  wrapping the real factory only to count calls (review 1 W6). THE FALLBACK IS A STUB (review 2 W7): poolfake's grant
+  route builds its answer from `body.pool` (poolfake-10544.js:130-136), and a weekly grant body is `{ chunks, nonce }`
+  (grantBody, backupupload.js:183-185), so the real weekly take cannot be ok on poolfake. S7's wrapper therefore calls
+  the real takeSnapshot only for a take whose input carries `pool`, and answers a take without it with a stub weekly
+  ok (as S8 does). What is under test, backuprun's weekly-by-choice write, reads only that answer; the real weekly
+  take is today's, covered by backuprun.test.js. The label is `weekly: 'choice'`, and the fallback's ok write sets
+  `weeklyByChoice: true`. A failure period's weekly ok never sets it. UNCHANGED ARM (review 1 W10): a
   period seeded `weekly: 'choice'` with a weekly `sealed` of the same tree and askedFor matching. 4.2 refuses the pool
   run, and the weekly answer is ok and unchanged: `weeklyByChoice: true` is set, and a seeded `accessFaultSince`
-  stays as it was. Premise: the gate closure was called once (the counter); in the unchanged arm, the weekly answer
+  stays as it was (this arm sends no grant, so the real weekly takeSnapshot runs in it). Premise: the gate closure was
+  called once (the counter), and the pool take's answer was the real snapshot's `choice` ending (its `pool.end`,
+  logged by the wrapper); in the unchanged arm, the weekly answer
   carried `unchanged: true` and no probe was sent. Mutants: choice written as failure (red); weeklyByChoice set only
   from a stored manifest (the unchanged arm red); a weekly unchanged ending clearing accessFaultSince (the unchanged
   arm red).
@@ -598,26 +671,36 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   on.
 - **S18 Reachability and the existing checks.** engine.reachable.test.js passes with the readHeader, startTable and
   loadTable excuses removed; sealCapFor's stays. C24, the slice (i) tests and every #12032 test in backuprun.test.js
-  pass unchanged. Premise: a control run of engine.reachable.test.js with the backuprun call to loadTable removed is
-  red (the excuse removal is load-bearing). Mutant: as the premise.
+  pass unchanged. Premise: the test's orphan computation lists engine/backuprun.js as a caller of readHeader,
+  startTable and loadTable (printed from the test's own caller map), so it reached the three names it now holds
+  unexcused (review 2 N8). Mutant: the backuprun call to loadTable removed: red (loadTable orphaned with no excuse).
 - **S19 The fallback's period after a boundary** (review 1 W4). `deps.now` starts one minute before a Monday 00:00 UTC
-  and is moved SKEW_MS + 1 minute past the boundary inside the pool stub. The arms:
+  and is moved SKEW_MS + 1 minute past the boundary inside the pool stub. The probe is STUBBED (`deps.poolProbe`)
+  to admit with the label's period, as S3's arms stub it (review 2 N10): poolfake's /extend answers the period of the
+  real `Date.now()` (poolfake-10544.js:123, :190), which 4.3's check would refuse under a fake clock. The arms:
   - the pool stub answers `newPeriod` with no `grantedPeriod` (the walk-end crossing's shape). The fallback take's
     `ctx.period` is `periodOf(now())`, the new week; the pool ending's failure mark is under the OLD label; the
-    fallback's requests are counted in the new week's slot.
+    fallback's requests are counted in the new week's slot. NAMING KEY ON DISK (review 2 W4): the fallback stub reads
+    the state file before it answers, and finds the new week's slot with its naming key, equal to the `namingKey`
+    in the fallback take's input.
   - the same with `grantedPeriod` set to the new week: the fallback's `ctx.period` is that week.
   - CONTROL: a `weekly` ending with no clock move. The fallback runs in the pool run's label.
 
   Premise: `periodOf(now())` at the fall-through differs from the label (asserted in the stub) in the first two arms.
-  Mutant: the fallback kept in the pool run's label. The first arm goes red (its `ctx.period` is the old week, which
-  the real snapshot would refuse at backupsnapshot.js:1079 with no `grantedPeriod`).
+  Mutants: the fallback kept in the pool run's label. The first arm goes red (its `ctx.period` is the old week, which
+  the real snapshot would refuse at backupsnapshot.js:1079 with no `grantedPeriod`). The new label's state write
+  removed: the naming-key assertion goes red (the file has no slot for the new week).
 
 Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 
 ## 8. Not in this slice
 
 - d2: weekly runs' stat cache writes with the switch on, the WEEKLY-TABLE mark, entry pruning by the listing
-  (`keepPaths`), the seal cap HEAD pass and its rotationOwed (parent :194-197), sealCapFor's excuse.
+  (`keepPaths`), the seal cap HEAD pass and its rotationOwed (parent :194-197), sealCapFor's excuse, and counting
+  replayed manifest deliveries into manifestAsks for both takes (the manifest COUNTER's undercount, section 2, W2 in
+  section 12).
+- Reserving the weekly fallback's replayed CHUNK grants (D5): a stated residual, not assigned; it is today's
+  exposure for every weekly run.
 - d3: the fill pass, its second probe and budget, `allowance` in parseExtend, storedMatches' excuse.
 - d4: the memory gate measured and met, and the one-line change that opens it.
 - Compaction every 5 minutes during a run (parent :126-127): d1 compacts only at a successful end (D4).
@@ -644,13 +727,17 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   weekly-marked hour, where today's run sends nothing (backuprun.js:237-239). Weakest premise: that the clock's label
   and the probe's period agree whenever it matters; they must be equal for a pool run anyway (parent 2c), so a mark
   read under the label can only refuse a run 2c would also refuse, or admit one that the probe's period then refuses.
-  d2 or d3 may need the probe on weekly runs; they add it then.
+  d2 or d3 may need the probe on weekly runs; they add it then. DEPARTURE, recorded (review 2 N11): the parent keys
+  marks by the probe's period, "or for a run that could not probe, from its manifest key; never the Mac's clock"
+  (poolup :61-62). The weekly-by-choice mark (4.7) is written by a weekly run that does not probe, under `label`.
+  Harmless: that mark is set only on an ok weekly answer, whose manifest was stored in `ctx.period`, which is `label`
+  (a manifest under another key ends `newPeriod` with `chargedPeriod`, not ok).
 - **D3. A pool run only in the first pass; the fallback's period is `grantedPeriod`, else the clock's at the
   fall-through** (revised in review 1, W4). The call: when a pool answer is `newPeriod` with a `grantedPeriod`, the
   fallback runs in that period; otherwise, for every fall-through, in `periodOf(now())` read at the fall-through. That
   is the same rule today's run applies at its start (backuprun.js:206). Rejected, the round-0 call (the fallback
   always in the pool run's label, relying on today's granted-week retry at backuprun.js:313-316): three pool
-  `newPeriod` sources carry no `grantedPeriod` (backupsnapshot.js:1079, :1632, :1709). A fallback in the old label
+  `newPeriod` sources carry no `grantedPeriod` (backupsnapshot.js:1632, :1709, :1714-1716). A fallback in the old label
   more than SKEW_MS past the boundary is then refused at :1079 with none either, so no retry runs and that tick has no
   backup. Weakest premise: that the Mac's clock and the coordinator's agree within SKEW_MS at the fall-through. When
   they do not, the fallback's grant is refused with a `grantedPeriod` (:1372), and today's second pass runs in it, as
@@ -661,9 +748,18 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   is complete on the relay; a fallback would store a redundant backup, the reason poolseal :616-618 gives). Weakest
   premise: that losing the in-memory stat entries and manifest names after a complete run costs only cost: the next
   run predicts nothing (upper bounds), and may go weekly by choice, never a wrong backup.
-- **D5. The weekly fallback's cost reserves 8 manifest bounds.** Rejected: 4 (parent :295-296): the relay charges a
-  replayed manifest ask twice for the fallback too (poolseal :895-897). Weakest premise: 8 shuts out trees whose
-  fallback fits at 4; only pool admission is lost, never a backup.
+- **D5. The weekly fallback's cost reserves 8 manifest bounds, each at MAX_KEY_LEN, and its chunk grants once.**
+  Rejected: 4 (parent :295-296): the relay charges a replayed manifest ask twice for the fallback too (poolseal
+  :895-897). Rejected: the pool key length for the fallback's bound (review 2 B1, 4.6). NOT reserved, and stated
+  (review 2 W1): the fallback's replayed CHUNK grants. They go through the same askSigned (askGrant,
+  backupupload.js:1070-1071; the replay retry, :1041-1069), and the relay charges a grant per delivery in objects and
+  bytes (poolseal :306-310), so a replayed weekly grant can cost twice its KNOWN or UPPER figure. Doubling the per-file
+  part was rejected: it would refuse the parent's own check, an all-proved tree at 70 percent of the byte remaining
+  (poolup :481-482; 2 x 0.7 is past the whole remaining), and it would reserve for an exposure every weekly run
+  already has today, with no pool at all. So when replays land on a period near its figure, the relay's 429 can refuse
+  the fallback and that period's backup waits, as it can for today's weekly run. Weakest premise: that replays are
+  rare enough (one needs a lost answer) for this to stay a residual; 8 manifest bounds at MAX_KEY_LEN also shut out
+  some trees whose fallback fits at 4 at the real key length, where only pool admission is lost, never a backup.
 - **D6. The replay reserve doubles every request class in the worst case.** Rejected: one batch's worth (not a bound:
   every request can be replayed once, askSigned, backupupload.js:1041-1069). Weakest premise: a not-all-proved tree is
   admitted only under about a quarter of the remaining; once all-PROVED, its worst case is its extends and the
@@ -676,8 +772,9 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   the state file, not said (poolswitch D7)", and the parent's "Checks to write" loses any check that asserts a say.
 - **D8. A new module for the pool run's parts.** Rejected: growing backuprun (330 lines today) by the probe, the gate and
   the block transitions, which are pure and testable alone. Weakest premise: two modules must agree on when a write
-  happens. backuprun owns every STATE write and every table FILE call (startTable, loadTable, compact, through
-  `deps.poolTable`, section 4), and the module owns neither (review 1 N2).
+  happens. backuprun owns every STATE write and every table FILE call: readHeader, reading, startTable and loadTable
+  through `deps.poolTable`, and `compact` on the table object those answer (section 4; review 2 N7). The module owns
+  neither (review 1 N2).
 - **D9. A `remaining` with a null count is pool-off for a day.** Rejected: reading null as "no limit" (remainingOf's
   meaning, backupupload.js:629-635): the gate needs concrete counts (poolmode D11), and a relay with #1178 always sends
   both. Weakest premise: a relay that truly has no limit would never run the pool; it would say so by a number.
@@ -696,12 +793,20 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 3. That one state write per ending is enough to keep P4 under a kill: the run mark and the consequence land together,
    and a kill before that write leaves the mark for the next run to consume as failure. It rests on writeStateAsync's
    atomic rename (backupstate.js:477), as every other write does.
-4. That the re-gate's re-price (section 4.6) sees enough of the files whose weekly cost rose. It sees every file the
-   walk's names test demotes, which is every kept-stat edit the walk READS. It cannot see one in a file the walk had
-   not reached when the run ended (a `budget`, transient or other early end), nor a file changed between the pool
-   walk's read and the fallback's. For those, the fallback was reserved at the KNOWN figure, and the parent's stated
-   residual stands (poolup :297-299: the relay's 429 can refuse the fallback, and that period's backup waits). The
-   fold narrows that residual to the unread files; it does not close it.
+4. That what the gate reserves for the weekly fallback is enough (restated in review 2, W3, W1 and N9). The gate
+   reserves the fallback at its KNOWN figure. The re-gate's re-price (section 4.6) DETECTS a rise in every file the
+   walk's names test demotes, which is every kept-stat edit the walk READS, and ends the pool run `budget` before it
+   spends more; it does not RESERVE the rise. So the fallback can still cost more than was reserved in five cases:
+   (a) a kept-stat edit the walk read, whose rise exceeds what the pool run left unspent of its worstCase;
+   (b) a kept-stat edit in a file the walk had not reached when the run ended (a `budget`, transient or other early
+   end); (c) a file changed between the pool walk's read and the fallback's; (d) a file NEW between the two listings,
+   in neither KNOWN nor UPPER; (e) the fallback's replayed chunk grants (D5). In each, the parent's stated residual
+   holds (poolup :297-299): the relay's 429 can refuse the fallback, and that period's backup waits. d1 narrows the
+   residual (a read edit now stops further pool spend, so the fallback meets only the rise, never the rise plus more
+   pool spend), and does not close it.
+5. That MAX_KEY_LEN bounds every objects key of the fallback's manifest (4.6, review 2 B1). It rests on the two
+   refusals at backupsnapshot.js:1100 and :1362; a third way for a key into the weekly manifest that skipped both
+   would break M_weekly.
 
 ## 11. Round 1 calls
 
@@ -742,3 +847,45 @@ differs from the suggested fix, or rests on a premise the finding did not state,
   discounted pre-check dropped, section 2 and section 8), N5 (the ceiling before the prediction, section 6), N6 (the
   order, section 1) and N7 (S3's control route, S9's 7/8/9 boundary, S16 through runJob, D7's parent edits) are all
   true and folded.
+
+## 12. Round 2 calls
+
+Review round 2 (opus, blind, on a860ba548b): 1 BLOCKER, 9 WARNING, 0 CONVENTION, 11 NIT. Every finding was read
+against the code at the cited lines before it was folded. All twenty-one are folded as true; two Ws (W1, W2) are
+folded as stated residuals rather than reserves, for the reasons below.
+- B1 (the fallback's manifest bound at the pool key length): folded (4.6, S14's B1 arm and mutant, D5, section 10
+  premise 5). Of the two suggested bounds, MAX_KEY_LEN, not `view.keyLen - 4 + label length`. Reason: the label form
+  assumes the weekly key's last segment is as long as a pool chunk name, and no Mac code checks that; the relay builds
+  it. What the Mac does enforce is MAX_KEY_LEN, on every weekly objects key, reused (backupsnapshot.js:1100) or
+  granted (:1362), and upperBound already charges it (:811). It costs some admission near the edge (a larger
+  weeklyCost), never a backup.
+- W3 (THE OVERCLAIM): the call is to STATE it, not reserve it. 4.6's last sentence is replaced by "What the re-price
+  buys, and what it does not", and section 10 premise 4 is rewritten with its five cases. Reason for not reserving
+  the rise at the first gate: the gate cannot know which files the walk will demote, so reserving every possible rise
+  means pricing every predicted file's weekly part at UPPER. That is the upper-bound gate review 16 rejected because it
+  shut most trees out (poolup :295-296), and it fails the parent's 70 percent check (poolup :481-482). S14's end-to-end
+  arm asserts `budget` only.
+- W1 (the fallback's replayed chunk grants): a stated residual in D5, section 2's table, section 8 and premise 4 (e).
+  Not doubled, because doubling the weekly per-file part also fails the 70 percent check (2 x 0.7 of the remaining),
+  and because the exposure is today's for every weekly run, pool or not.
+- W2 (the manifest counter's undercount): assigned to d2 (section 1, section 2's table, section 8), and 4.9's
+  sentence corrected to "RECORDS". Reason: counting replays needs takeSnapshot's ask wrapper (backupsnapshot.js:950-953)
+  to count onManifestReplay, and the pool phase's own onManifestReplay (:1697) to chain to it; that changes the
+  #12032 count on today's weekly path, which d1 leaves byte for byte as it is (section 3) and d2 already changes.
+  Reserving `2 * MANIFEST_RESERVE` more at 2c was rejected: the recorded count does not include replays, so a reserve
+  at admission cannot match what is later written. Worst case in one tick: 32 recorded + 16 delivered = 48 of 50.
+- W4 (a new label's naming key never written): folded (4.9, S19's naming-key arm and mutant).
+- W5 (4.1's `tableKeyId` write): folded (4.1: only a failing write ends weekly).
+- W6 (S12's probe arm cannot fail): folded as the `deps.poolProbe` seam (section 4, 4.3, S12); the macRequest-throw arm
+  stays as a non-catch transient arm.
+- W7 (S15's fallback on poolfake): the fallback is a stub once the pool take has answered (S15). Rejected: a weekly
+  grant arm in poolfake, since the check is about backuprun's weekly-by-choice write, not the weekly take, and a
+  second fake grant shape is one more thing that can disagree with the relay.
+- W8 (S2's owner in probe bodies): dropped from S2; the owner is pinned on the pool take's ctx (section 2, S2).
+- W9 (d4's part (i) through backuprun): folded (section 6 step 2: a takeSnapshot harness with the budget raised and
+  the table loaded from disk for part (i); backuprun's second run for part (ii)).
+- NITs, all true and folded: N1 (the newPeriod sources: :1079 out, :1714-1716 in; 4.9, D3, section 2), N2 (section 7's
+  default seam), N3 (the closure reads neither `asked` nor `remaining`; 4.6 and section 2's D18 row), N4 (gateFor takes
+  only `remaining`; maxFile from the view), N5 (below 8 x WEEK_MS, at most 7 weeks; S9's arms now 7 off, 8 and 9 not:
+  this reverses round 1's N7 reading, which admitted labels 8 weeks apart), N6 (`deps.poolConsumeLeftover`), N7 (D8),
+  N8 (S18's premise), N9 (premise 4 (d)), N10 (S19 stubs the probe), N11 (D2's departure).
