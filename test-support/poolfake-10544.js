@@ -16,6 +16,17 @@
  *   extendRefuseSeq     a per-CALL list of /extend answers, one used per request (null answers normally)
  *   and c2a's: rows, forget, gone, refuse, after, altBucket, remaining, remainingSeq, grantPeriod, grantPeriodSeq, short,
  *   headBucket2, extendForget, extendLockDays, extendBucket2.
+ * kosmos#10544 c3a2 (plan poolseal-10544, Checks "Migration"): the manifest grant (MANIFEST_ROUTE) and the pool list
+ * (MANIFEST_POOL_ROUTE). The manifest lock is the relay's manifest rule (relayManifestLockMs: its own period's end + 30
+ * days + 15 minutes, never the late-grant one), its key under the owner, epoch and this period with a last segment from
+ * a counter kept on the BUCKET (b.manifestSeq), so every manifest grant on one bucket gets a new key whichever
+ * coordinator asks. Options:
+ *   manifestLockMs      the lock the manifest grant signs (a number of ms), in place of the manifest rule
+ *   manifestBucket      the bucket path segment of the manifest grant's URL (MANIFEST_ROUTE only)
+ *   manifestEpoch       the epoch the manifest grant answers and files its key under (MANIFEST_ROUTE only)
+ *   staleOnce           a batch number (from 1): MANIFEST_POOL_ROUTE answers that batch backup_pool_stale until this
+ *                       coordinator has been asked /extend for every one of its names, then records it
+ * and o.refuse[route] answers either route with a fixed refusal, as for the others.
  */
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -28,6 +39,8 @@ const md5hex = (b) => crypto.createHash('md5').update(b).digest('hex');
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const amzDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 const SIGNED = 'content-length;content-md5;host;if-none-match;x-amz-object-lock-mode;x-amz-object-lock-retain-until-date';
+// A manifest is bound by its SHA-256, not its MD5 (backupupload manifestBind), so its grant signs this list (c3a2).
+const MANIFEST_SIGNED = 'content-length;host;if-none-match;x-amz-checksum-sha256;x-amz-object-lock-mode;x-amz-object-lock-retain-until-date';
 /* The coordinator's period label for a time (backup.rs period_of): the ISO week of its Monday 00:00 UTC start. */
 const periodOf = (ms) => {
   const start = MONDAY + Math.floor((ms - MONDAY) / WEEK) * WEEK;
@@ -40,6 +53,11 @@ function relayLockMs(now) {
   let end = MONDAY + (Math.floor((now - MONDAY) / WEEK) + 1) * WEEK;
   if (end - now < DAY) end += WEEK;
   return end + 30 * DAY + 15 * 60 * 1000;
+}
+/* kosmos-relay backup.rs manifest_retain_until(now): its own period's end + 30 days + 15 minutes, never the late-grant
+   one ("Chunks only" in retain_until_at). Whole seconds. */
+function relayManifestLockMs(now) {
+  return MONDAY + (Math.floor((now - MONDAY) / WEEK) + 1) * WEEK + 30 * DAY + 15 * 60 * 1000;
 }
 
 /* The bucket. `stored` key -> bytes; `script` key -> [[status, headers, body]] answered first, one per request;
@@ -65,7 +83,10 @@ async function bucket() {
         return res.end();
       }
       const body = Buffer.concat(parts);
-      if (req.headers['content-md5'] !== md5b64(body)) { res.statusCode = 400; return res.end('<Error><Code>BadDigest</Code></Error>'); }
+      // A manifest carries x-amz-checksum-sha256 and no content-md5 (c3a2); a chunk is checked by its MD5 as before.
+      const sha = req.headers['x-amz-checksum-sha256'];
+      const digestOk = sha !== undefined ? sha === crypto.createHash('sha256').update(body).digest('base64') : req.headers['content-md5'] === md5b64(body);
+      if (!digestOk) { res.statusCode = 400; return res.end('<Error><Code>BadDigest</Code></Error>'); }
       if (req.headers['if-none-match'] === '*' && stored.has(key)) { res.statusCode = 412; return res.end('<Error><Code>PreconditionFailed</Code></Error>'); }
       stored.set(key, body); locks.set(key, req.headers['x-amz-object-lock-retain-until-date']);
       res.writeHead(200, { etag: `"${md5hex(body)}"` }); res.end();
@@ -73,7 +94,7 @@ async function bucket() {
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  return { stored, script, seen, retained, locks, base, close: () => new Promise((r) => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(r); }) };
+  return { stored, script, seen, retained, locks, base, manifestSeq: 0, close: () => new Promise((r) => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(r); }) };
 }
 const link = (b, key, signedAt, expires, signed, extra = '') => `${b.base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=${expires}&X-Amz-SignedHeaders=${signed}${extra}&X-Amz-Signature=abc`;
 
@@ -87,6 +108,8 @@ function coordinator(b, opts) {
   const gone = o.gone || new Set();          // names whose row the relay purged: unknown to every route until granted again
   const calls = [];
   const lockAt = (signedAt) => (o.lock33 ? signedAt + 33 * DAY : relayLockMs(Date.now()));
+  const lists = new Map();      // manifest key -> { declared, recorded } (c3a2)
+  const extendedNames = new Set();   // every name an /extend request named (staleOnce's rule)
   const macRequest = async (method, route, body) => {
     calls.push([route, body]);
     if (o.refuse && o.refuse[route]) return o.refuse[route];
@@ -126,7 +149,32 @@ function coordinator(b, opts) {
       }
       return { ok: true, data: { epoch, expires_at: iso(expMs), heads, unknown } };
     }
+    if (route === up.MANIFEST_ROUTE) {
+      b.manifestSeq += 1;
+      const mEpoch = o.manifestEpoch === undefined ? epoch : o.manifestEpoch;
+      const key = `${owner}/${mEpoch}/${periodOf(now)}/manifest-${b.manifestSeq}`;
+      const expMs = now + 15 * 60 * 1000;
+      const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
+      const retain = iso(Number.isFinite(o.manifestLockMs) ? o.manifestLockMs : relayManifestLockMs(now));
+      const seg = o.manifestBucket ? `/${o.manifestBucket}/` : '/bucket/';
+      const sha64 = Buffer.from(String(body.sha256), 'hex').toString('base64');
+      if (Number.isSafeInteger(body.pool_count) && body.pool_count > 0) lists.set(key, { declared: body.pool_count, recorded: 0 });
+      return { ok: true, data: Object.assign({ epoch: mEpoch, expires_at: iso(expMs), upload: { key, url: link(b, key, signedAt, 900, MANIFEST_SIGNED).replace('/bucket/', seg),
+        headers: { 'x-amz-checksum-sha256': sha64, 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } } },
+        body.snapshot !== undefined ? { snapshot: body.snapshot } : {}) };
+    }
+    if (route === up.MANIFEST_POOL_ROUTE) {
+      const l = lists.get(body.manifest);
+      if (!l) return { ok: false, because: 'no pool list for that manifest', refusal: { status: 400, code: 'backup_bad_hash' } };
+      const batchNo = Math.floor(l.recorded / up.MAX_POOL_BATCH) + 1;
+      if (o.staleOnce === batchNo && !body.names.every((n) => extendedNames.has(n))) {
+        return { ok: false, because: 'backup_pool_stale', refusal: { status: 409, code: 'backup_pool_stale' } };
+      }
+      l.recorded += body.names.length;
+      return { ok: true, data: { pool_count: l.declared, recorded: l.recorded } };
+    }
     if (route === up.EXTEND_ROUTE) {
+      for (const n of body.names) extendedNames.add(n);
       const expMs = now + 15 * 60 * 1000;
       const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
       const retain = iso(o.extendLockDays ? signedAt + o.extendLockDays * DAY : lockAt(signedAt));
@@ -146,4 +194,4 @@ function coordinator(b, opts) {
   return { macRequest, calls, rows, keyOf, routes: () => calls.map(([r]) => r) };
 }
 
-module.exports = { bucket, coordinator, link, periodOf, relayLockMs, iso, md5hex, md5b64, SIGNED, DEFAULT_REMAINING };
+module.exports = { bucket, coordinator, link, periodOf, relayLockMs, relayManifestLockMs, iso, md5hex, md5b64, SIGNED, MANIFEST_SIGNED, DEFAULT_REMAINING };
