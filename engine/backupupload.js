@@ -1007,7 +1007,8 @@ function parseManifestPool(data, declared, recordedBefore, batchLen) {
 /* Send one batch of a manifest's pool names (1 to MAX_POOL_BATCH distinct names) for the manifest at `manifestKey`
    (its grant's upload key), which declared `declared` pool chunks, `recordedBefore` of them recorded so far. Each batch
    is signed afresh (a replayed one is signed again once, askSigned). Spends no allowance, so a refusal carries no
-   grantSpent. Resolves as askSigned: the parsed answer, or { ok: false, out: { because, code, status, retryLater } },
+   grantSpent; an answer the parser refused carries badAnswer: true instead (kosmos#10544 c3a1). Resolves as askSigned:
+   the parsed answer, or { ok: false, out: { because, code, status, retryLater, badAnswer? } },
    whose code the walk reads (plan section 5: backup_pool_stale, backup_pool_budget, backup_bad_size, backup_bad_hash,
    backup_pool_off, and the member codes). */
 async function askManifestPool(macRequest, manifestKey, names, declared, recordedBefore) {
@@ -1021,7 +1022,10 @@ async function askManifestPool(macRequest, manifestKey, names, declared, recorde
   const makeBody = () => ({ manifest: manifestKey, names: names.slice(), nonce: freshNonce() });
   if (Buffer.byteLength(JSON.stringify(makeBody())) > MAX_SIGNED_BODY) return { ok: false, out: { because: 'a pool list batch would pass the signed-request body cap' } };
   const r = await askSigned(macRequest, MANIFEST_POOL_ROUTE, makeBody, (d) => parseManifestPool(d, declared, recordedBefore, names.length));
-  if (!r.ok && r.out) delete r.out.grantSpent;   // the route spends nothing (as the pool-head route)
+  // The route spends nothing (as the pool-head route), so grantSpent goes; where it was there, the relay answered and
+  // the answer was refused, which badAnswer keeps (kosmos#10544 c3a1, plan poolseal-10544 section 6, D6): without it a
+  // refused answer reads like a request that never left this Mac.
+  if (!r.ok && r.out) { if (r.out.grantSpent) r.out.badAnswer = true; delete r.out.grantSpent; }
   return r;
 }
 
@@ -1031,8 +1035,9 @@ function storedMatches(stored, md5hex) {
 }
 
 /* One signed request for a grant, with one fresh-nonce retry for a replayed body. `makeBody()` builds a body with a
-   new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater,
-   grantSpent?, otherBucket?, otherEpoch?, reached? } } (reached: a first attempt refused as replayed reached the relay). */
+   new nonce; `parse(data)` checks the answer. { ok: true, ..., replayed? } or { ok: false, out: { because, code, status, retryLater,
+   grantSpent?, otherBucket?, otherEpoch?, reached? } } (reached, and replayed on a success: a first attempt refused as
+   replayed reached the relay, so the relay may have charged two deliveries of one request; kosmos#10544 c3a1). */
 async function askSigned(macRequest, route, makeBody, parse) {
   // A first attempt refused as replayed reached the relay, so the retry's refusal says reached: true even when the
   // retry itself was never sent (review kosmos#10544 c1 r11: a caller counting what the relay may have charged).
@@ -1044,9 +1049,13 @@ async function askSigned(macRequest, route, makeBody, parse) {
       // A parser that throws on an answer is a refusal of that answer like any other.
       let p;
       try { p = parse(r.data); } catch (err) { p = { ok: false, because: `the grant answer could not be read: ${(err && err.message) || err}` }; }
+      // kosmos#10544 c3a1 (plan poolseal-10544 section 3, D3): a success after a first attempt refused as replayed says
+      // so (`replayed: true` on a copy), since the delivery the relay called a replay may already have been charged; a
+      // success with no replay is the parser's answer unchanged. A refused parse after one says reached, as a refusal does.
+      if (p.ok) return reached ? Object.assign({}, p, { replayed: true }) : p;
       // An answer we refuse still spent the grant's allowance (and, for a manifest, left a recorded hash).
-      return p.ok ? p : { ok: false, out: Object.assign({ because: p.because, grantSpent: true }, p.otherBucket ? { otherBucket: true } : {},
-        p.otherEpoch !== undefined ? { otherEpoch: p.otherEpoch } : {}) };
+      return { ok: false, out: Object.assign({ because: p.because, grantSpent: true }, p.otherBucket ? { otherBucket: true } : {},
+        p.otherEpoch !== undefined ? { otherEpoch: p.otherEpoch } : {}, reached ? { reached: true } : {}) };
     }
     const because = (r && r.because) || 'Kosmos+ did not answer';
     const { status, code } = refusalOfAnswer(r);
@@ -1257,6 +1266,12 @@ async function uploadManifestInner(deps, bytes, o, st) {
       () => (ho ? { id: ho.id, sha256: sha256b64(bytes), size: bytes.length, nonce: freshNonce() }
         : Object.assign({ sha256, size: bytes.length }, snapshot !== undefined ? { snapshot } : {}, poolCount > 0 ? { pool_count: poolCount } : {}, { nonce: freshNonce() })),
       (d) => parseManifestGrant(d, bytes, o.bucket, epoch, snapshot, ho));
+    // kosmos#10544 c3a1 (plan poolseal-10544 section 3, D3): a first attempt refused as replayed may have been charged as
+    // well as its retry, so one counted ask can cost the relay two. Told to a caller that asks (the pool phase charges
+    // the size again); the ask count above is not touched, and no weekly or hand-over caller passes it.
+    if (typeof deps.onManifestReplay === 'function' && (g.replayed === true || (g.out && g.out.reached === true))) {
+      try { deps.onManifestReplay(); } catch { /* counting never stops the run */ }
+    }
     const earlier = st.granted;   // a grant answered before THIS request (read before this one's answer is counted)
     if (g.out && g.out.grantSpent) st.granted = true;
     // A re-grant request that fails still follows a grant that answered: that one's allowance is spent.

@@ -967,7 +967,8 @@ function manifestCoordinator(b, opts) {
     const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
     const retain = iso(o.retainMs ? o.retainMs(expMs) : signedAt + 33 * DAY);
     const key = `org1/acct1/${o.keyEpoch || 1}/2026-W41/mK${++n}`;
-    const url = `${b.base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261008%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=900&X-Amz-SignedHeaders=${encodeURIComponent(SIGNED_M)}&X-Amz-Signature=00`;
+    // o.otherBucket: every grant answered names another bucket segment (kosmos#10544 c3a1, CR: parseManifestGrant refuses it).
+    const url = `${b.base}/${o.otherBucket ? 'bucket2' : 'bucket'}/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261008%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=900&X-Amz-SignedHeaders=${encodeURIComponent(SIGNED_M)}&X-Amz-Signature=00`;
     const upload = { key, url, headers: { 'x-amz-checksum-sha256': Buffer.from(body.sha256, 'hex').toString('base64'), 'if-none-match': '*', 'x-amz-object-lock-mode': 'COMPLIANCE', 'x-amz-object-lock-retain-until-date': retain } };
     const data = { epoch: 1, period: '2026-W41', retain_until: retain, expires_at: iso(expMs), upload };
     // kosmos#7118: a coordinator that keeps the snapshot id echoes it; o.noEcho stands for one from before.
@@ -1780,4 +1781,67 @@ test('#12032: onManifestAsk is called once per manifest grant request, re-grants
     const thrown = await up.uploadManifest(deps(manifestCoordinator(b2), { onManifestAsk: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b2));
     assert.strictEqual(thrown.ok, true, 'a throwing counter never stops the run: ' + thrown.because);
   } finally { await b2.close(); }
+});
+
+/* kosmos#10544 c3a1 (plan poolseal-10544 section 3, D3; check CR (b)): uploadManifest tells a caller that asks about a
+   manifest grant whose first attempt was refused as replayed, so the pool phase can charge the size again. The ask
+   count (#12032) is unchanged. */
+test('CR (b): onManifestReplay is called once for a replayed-first grant (answered, refused, or refused by the parser) and never for a clean one; the ask count is unchanged', async () => {
+  const REPLAYED = 'refused (HTTP 401 on /v1/org/backup/manifest, code replayed)';
+  const counting = () => { const n = { asks: 0, replays: 0 }; return { n, extra: { onManifestAsk: () => { n.asks++; }, onManifestReplay: () => { n.replays++; } } }; };
+  const twoNonces = (mc, what) => {
+    assert.strictEqual(mc.bodies.length, 2, `premise (${what}): two manifest grant bodies`);
+    assert.notStrictEqual(mc.bodies[0].nonce, mc.bodies[1].nonce, `premise (${what}): different nonces`);
+  };
+  const b = await bucket();
+  try {
+    // Replayed, then answered and stored.
+    let k = counting();
+    let mc = manifestCoordinator(b, { refuse: [REPLAYED] });
+    let r = await up.uploadManifest(deps(mc, k.extra), manifestBytes(), mOpts(b));
+    twoNonces(mc, 'replayed then ok');
+    assert.strictEqual(r.ok, true, r.because);
+    assert.deepStrictEqual(k.n, { asks: 1, replays: 1 });
+    // Clean: no replay, nothing called.
+    k = counting();
+    b.stored.clear();   // each coordinator numbers its keys from mK1
+    mc = manifestCoordinator(b);
+    r = await up.uploadManifest(deps(mc, k.extra), manifestBytes(), mOpts(b));
+    assert.strictEqual(r.ok, true, r.because);
+    assert.strictEqual(mc.bodies.length, 1);
+    assert.deepStrictEqual(k.n, { asks: 1, replays: 0 });
+    // Replayed, then the retry refused by the relay (askSigned's reached: true).
+    k = counting();
+    b.stored.clear();   // each coordinator numbers its keys from mK1
+    mc = manifestCoordinator(b, { refuse: [REPLAYED, 'refused (HTTP 503 on /v1/org/backup/manifest)'] });
+    r = await up.uploadManifest(deps(mc, k.extra), manifestBytes(), mOpts(b));
+    twoNonces(mc, 'replayed then refused');
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.reached, true);
+    assert.deepStrictEqual(k.n, { asks: 1, replays: 1 });
+    // Replayed, then the retry answered and refused by the parser (a grant under another bucket).
+    k = counting();
+    b.stored.clear();   // each coordinator numbers its keys from mK1
+    mc = manifestCoordinator(b, { refuse: [REPLAYED], otherBucket: true });
+    r = await up.uploadManifest(deps(mc, k.extra), manifestBytes(), mOpts(b));
+    twoNonces(mc, 'replayed then parse-refused');
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.otherBucket, true, r.because);
+    assert.strictEqual(r.grantSpent, true);
+    assert.strictEqual(r.reached, true);
+    assert.deepStrictEqual(k.n, { asks: 1, replays: 1 });
+    // CONTROL for the parse-refused arm: with no replay first, the same refusal carries no reached and calls nothing.
+    k = counting();
+    b.stored.clear();   // each coordinator numbers its keys from mK1
+    mc = manifestCoordinator(b, { otherBucket: true });
+    r = await up.uploadManifest(deps(mc, k.extra), manifestBytes(), mOpts(b));
+    assert.strictEqual(r.otherBucket, true, r.because);
+    assert.strictEqual('reached' in r, false);
+    assert.deepStrictEqual(k.n, { asks: 1, replays: 0 });
+    // No onManifestReplay passed: as today, and a throwing one never stops the run.
+    b.stored.clear();   // each coordinator numbers its keys from mK1
+    mc = manifestCoordinator(b, { refuse: [REPLAYED] });
+    r = await up.uploadManifest(deps(mc, { onManifestReplay: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b));
+    assert.strictEqual(r.ok, true, 'a throwing replay counter never stops the run: ' + r.because);
+  } finally { await b.close(); }
 });
