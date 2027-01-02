@@ -206,6 +206,7 @@ test('C6 (b): a second stale on the same batch abandons and demotes all 900; a t
       counts(h, 3, [500, 400]);
       assert.equal(r.ok, false);
       assert.equal(r.end, 'abandon', `${how}: ${r.because}`);
+      assert.equal(r.code, 'backup_pool_stale', `${how}: the second stale's code is handed on`);
       assert.deepEqual(r.demoted, h.batches[1], `${how}: every name of the batch is reported`);
       assert.deepEqual(calls, h.batches[1], `${how}: table.demote called for each`);
       const stillProved = h.batches[1].filter((n) => h.t.names.get(n).proved);
@@ -277,13 +278,33 @@ test('C6 (d\'\'): a failing pass ending moved hands on moved and its sentence', 
   assert.equal(r.end, 'moved');
   assert.equal(r.moved, 'bucket');
   assert.equal(r.because, SAID);
+  const re = await stubArm((asked) => ({ ok: false, end: 'moved', moved: 'epoch', code: null, because: SAID, asked, extended: [], demoted: [] }));
+  assert.equal(re.end, 'moved');
+  assert.equal(re.moved, 'epoch');
 });
 
-test('C6 (d\'\'\'): a failing pass ending access hands on its code and sentence', async () => {
-  const r = await stubArm((asked) => ({ ok: false, end: 'access', code: 'backup_some_refusal', because: SAID, asked, extended: [], demoted: [] }));
+test('C6 (d\'\'\'): a failing pass ending access hands on its code, its sentence and the names it demoted', async () => {
+  let gone = null;
+  const r = await stubArm((asked) => { gone = asked[0]; return { ok: false, end: 'access', code: 'backup_some_refusal', because: SAID, asked, extended: [], demoted: [gone] }; });
   assert.equal(r.end, 'access');
   assert.equal(r.code, 'backup_some_refusal');
   assert.equal(r.because, SAID);
+  assert.equal(typeof gone, 'string', 'premise: the stub saw the batch');
+  assert.deepEqual(r.demoted, [gone], 'a failing pass\'s demoted names reach the answer (section 6)');
+});
+
+test('C6 (d4): an ok forced pass answering remaining: null adopts no figure and the list completes', async () => {
+  // Stale once, by the relay answer alone: the harness's own stale rule clears only after a real /extend, which a stub skips.
+  let batch2 = 0;
+  const h = await harness({ poolAnswer: (n, body, k) => (k === 2 && ++batch2 === 1 ? STALE() : null) });
+  let stubCalls = 0;
+  try {
+    const r = await h.send({ poolExtendPass: async (deps, table, predicted) => { stubCalls++; return { ok: true, asked: predicted.slice(), demoted: [], remaining: null }; } });
+    assert.equal(stubCalls, 1, 'premise: the stub pass was called once');
+    counts(h, 3, []);
+    assert.equal(r.ok, true, r.because);
+    assert.equal(r.complete, true);
+  } finally { await h.close(); }
 });
 
 test('C6 (e): a partial remaining on the last /extend answer ends budget, with no resend', async () => {
@@ -412,4 +433,6 @@ test('C8: listEnd reads a refused relay answer (badAnswer, no status) carrying t
   assert.deepEqual(pl.listEnd({ because: 'x', status: 302 }), { end: 'abandon' });
   assert.deepEqual(pl.listEnd({ because: 'x', status: 408 }), { end: 'weekly' });
   assert.deepEqual(pl.listEnd({ because: 'x', status: 401, code: 'replayed' }), { end: 'weekly', code: 'replayed' });
+  assert.deepEqual(pl.listEnd({ because: 'x', status: 401, code: 'x' }), { end: 'abandon', code: 'x' });
+  assert.deepEqual(pl.listEnd({ because: 'x', status: 401 }), { end: 'weekly' });
 });

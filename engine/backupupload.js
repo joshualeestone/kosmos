@@ -1008,9 +1008,9 @@ function parseManifestPool(data, declared, recordedBefore, batchLen) {
    (its grant's upload key), which declared `declared` pool chunks, `recordedBefore` of them recorded so far. Each batch
    is signed afresh (a replayed one is signed again once, askSigned). Spends no allowance, so a refusal carries no
    grantSpent; an answer the parser refused carries badAnswer: true instead (kosmos#10544 c3a1). Resolves as askSigned:
-   the parsed answer, or { ok: false, out: { because, code, status, retryLater, badAnswer? } },
-   whose code the walk reads (plan section 5: backup_pool_stale, backup_pool_budget, backup_bad_size, backup_bad_hash,
-   backup_pool_off, and the member codes). */
+   the parsed answer ({ ok: true, poolCount, recorded, complete }), or { ok: false, out: { because, code, status,
+   retryLater, badAnswer?, reached? } }, whose code the list's listEnd reads (plan section 5: backup_pool_stale,
+   backup_pool_budget, backup_bad_size, backup_bad_hash, backup_pool_off, and the member codes). */
 async function askManifestPool(macRequest, manifestKey, names, declared, recordedBefore) {
   if (typeof manifestKey !== 'string' || !manifestKey || ownerOf(manifestKey) === null) return { ok: false, out: { because: 'a pool list needs its manifest\'s key, as its grant gave it' } };
   if (!Number.isSafeInteger(declared) || declared < 1 || declared > MAX_POOL_PER_MANIFEST) return { ok: false, out: { because: `a pool list's manifest declares 1 to ${MAX_POOL_PER_MANIFEST} pool chunks` } };
