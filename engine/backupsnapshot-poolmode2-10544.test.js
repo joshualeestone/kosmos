@@ -1007,7 +1007,10 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
   const { w, names } = c2Tree(k);
   // A third listed file the scan skips (code round 3 N1): the answer's files counts the manifest's files, not the listing.
   fs.writeFileSync(path.join(w.root, 'a/3.txt'), 'a listed file the scan skips\n');
-  const storeTwo = (p, data) => (p === 'a/3.txt' ? { action: 'skip', why: 'skipped by the test' } : storeAll(p, data));
+  // a/2.bin is stored with a redaction recorded (code round 4 W2): its bytes are unchanged, so its names are too.
+  const RED = [{ kind: 'github_token', count: 1 }];
+  const storeTwo = (p, data) => (p === 'a/3.txt' ? { action: 'skip', why: 'skipped by the test' }
+    : p === 'a/2.bin' ? Object.assign(storeAll(p, data), { redacted: RED }) : storeAll(p, data));
   try {
     const reset = keepOf(b);
     const c = relay(b);
@@ -1048,8 +1051,15 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     const byPath = new Map(om.files.map((f) => [f.path, f.chunks]));
     assert.deepEqual(byPath.get('a/1.bin'), names);
     assert.deepEqual(byPath.get('a/2.bin'), [names[0]]);
-    // The seal writes keys sorted; the hash was taken over the walk's own field order (path, size, sha256, chunks).
-    const inOrder = Object.assign({}, om, { files: om.files.map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, chunks: f.chunks })) });
+    // The manifest keeps its record of what was skipped and redacted (code round 4 W2). Premise: the answer saw both.
+    assert.equal(r.skipped, 1, 'premise: one file skipped');
+    assert.deepEqual(om.skipped.map((x) => x.path), ['a/3.txt'], 'the manifest names the skipped file');
+    assert.equal(om.skippedNotListed, 0);
+    assert.deepEqual(om.redacted, [{ path: 'a/2.bin', kinds: RED }], 'the manifest names the redacted file and its kinds');
+    // The seal writes keys sorted; the hash was taken over the walk's own field order (path, size, sha256, chunks; a
+    // redaction's path, kinds, and each kind's kind, count).
+    const inOrder = Object.assign({}, om, { files: om.files.map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, chunks: f.chunks })),
+      redacted: om.redacted.map((x) => ({ path: x.path, kinds: x.kinds.map((y) => ({ kind: y.kind, count: y.count })) })) });
     assert.equal(r.sealedHash, snap.poolContentHash(k.ctx, k.member.pk, om.namingKeyId, inOrder), 'sealedHash is the pool hash');
     assert.notEqual(r.sealedHash, snap.contentHash(k.ctx, k.member.pk, om.namingKeyId, inOrder), 'not the weekly hash');
     // The answer's top-level keys are a weekly ok answer's, minus poolNames, plus pool.
