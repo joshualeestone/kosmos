@@ -450,13 +450,14 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    used plus external (M2 also reports each apart). Before M2, c3a expected (ii) over 1 GiB (the just-fits trees'
    manifest JSON alone near the 153.6 MiB budget, against c2c's 42 MiB margin at 500,000 files). M2's result beside it
    (code round 5 N3): 902.4 MiB at the seams (j3, heapUsed 586.1 + external 316.3), NOT over 1 GiB there, since the
-   just-fits trees stop at 315,000 and 169,000 files and their walk-ends are 620.2 and 532.3 MiB, so the 42 MiB margin
-   does not apply to them. M2's seams do not read memory while the manifest PUT is in flight, so M2 does not establish
-   (ii). In flight, the caller's buffer plus three more copies are live (MEASURED at a 100 MiB body, not at the gate
-   trees; poolseal-10544.md "M2, measured", code round 5 W1), and j3 is ESTIMATED at 1,096.9 to 1,370.4 MiB then,
+   just-fits trees stop at 315,000 and 169,000 files and their walk-ends are 620.2 and 532.3 MiB (reasoned from the
+   walk-end figures, not measured; poolseal code round 6 W3), so the 42 MiB margin does not apply to them. M2's seams do not read memory while the manifest PUT is in flight, so M2 does not establish
+   (ii). In flight, the real fetch holds three copies beside its body (MEASURED at a 100 MiB body, not at the gate
+   trees; poolseal-10544.md "M2, measured", code round 5 W1), so five sealed sizes are live in the PUT window
+   (sealedP, uploadManifest's copy and those three; reasoned, poolseal code round 6 N1), and j3 is ESTIMATED at 1,096.9 to 1,370.4 MiB then,
    entirely over 1,024, an estimate and not a reading. So streaming the manifest build (or a cut of the same size)
    stays a named prerequisite of d's switch-on until d measures the phase peak while the PUT is in flight, at the
-   just-fits trees, before it relies on (ii) (poolseal-10544.md section 8, code round 4 W1). Restore: kosmos#12129 ("Restore: never pick a pool manifest
+   just-fits trees, and finds it under 1 GiB (poolseal code round 6 N2); d measures it before it relies on (ii) (poolseal-10544.md section 8, code round 4 W1). Restore: kosmos#12129 ("Restore: never pick a pool manifest
    whose pool list is incomplete") is CLOSED (2027-01-02): the relay already lists no part-recorded pool manifest for
    restore, so it does not block d (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
    rows after the walk reads them, stream the prediction.
