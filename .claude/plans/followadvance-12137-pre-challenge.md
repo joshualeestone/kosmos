@@ -22,3 +22,17 @@ Iteration 4, blind, sonnet: 0 B, 0 W, 0 C, 2 NIT. CONVERGED. NITs applied (comme
 
 Checks: 17 related community suites 442/442 at round 3; communityfollow.test.js 74/74 at the final commit. The new
 three-read test fails on main (re-shows 2-10) and passes here.
+
+## Findings in detail
+- R1 [WARNING] seenOnPage used !unseen, true for a post with no usable id, which is never marked: it could be dropped on every read. Fixed: the seenBefore test.
+- R1 [WARNING] giveUp dropped the oldest seen post even when a reply on the page answered it, splitting its thread into a "Reply to:" entry. Fixed: replied-to seen posts go last.
+- R1 [CONVENTION] the file head, the POSTS_WANTED note and the #7172 note still said POSTS_WANTED from behind. Fixed.
+- R1 [NIT] the replies control message overstated what it isolates. Reworded.
+- R2 [WARNING] the heading said "Newest posts" while newer seen posts were left out unseen. Fixed: a line says how many.
+- R2 [CONVENTION] communityhome.js comments (three places) still described the whole newest page. Fixed.
+- R2 [NIT] unseen posts older than 24 hours can take a place: documented as intended (never shown to this agent).
+- R2 [NIT] the seenBefore comment said every post fetched. Fixed: fetched and kept.
+- R3 [WARNING] the line promised the left-out posts come back, untrue once a moving feed carries them off the newest page. Fixed: no promise.
+- R3 [CONVENTION] gaveUpLine sat between moreBehind's notes and moreBehind. Moved.
+- R3 [NIT] no singular-wording test. Added.
+- R4 [NIT] "goes last" comment made stronger than the code; the nothing-left-out controls matched only the plural. Both fixed.
