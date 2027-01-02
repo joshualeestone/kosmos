@@ -1199,7 +1199,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     const a = g.timedOut || g.threw ? null : answerCopy(g.value, false);
     if (!a || a.go !== true || !poolPair(a.worstCase) || !poolPair(a.weeklyCost)) return poolEnd('regate', 'the pool re-gate did not say go');
     run.worstCase = a.worstCase; run.weeklyCost = a.weeklyCost;
-    if (!roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
+    if (!roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', POOL_ROOM_WHY);
     return null;
   };
   if (poolMode) {
@@ -1417,7 +1417,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   let stored = Object.create(null);   // pool name -> { key, lockedUntilMs }, the pool manifest's objects (released after its PUT)
   const poolFlush = async () => {
     if (!items.length) return null;
-    if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', 'the relay has too little left for what this run may still spend and a weekly backup');
+    if (roomDue && !roomLeft(lastRem, lastAt, run.charge, run.worstCase, run.weeklyCost)) return poolEnd('budget', POOL_ROOM_WHY);
     roomDue = false;
     if (pendingDem.length) {
       const rs = await poolRegate('walk', pendingDem, 0);
