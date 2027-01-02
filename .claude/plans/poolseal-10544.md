@@ -2204,26 +2204,43 @@ Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
 
 ### M2, measured (c3a3, 2027-01-02 05:36 to 05:52 UTC)
 
-This Mac, node --expose-gc, one run each, every run in the heavy queue; harness in the session scratch folder, the
-500,000-file tree deleted after. Real takeSnapshot, an all-free walk over a table primed in memory, poolfake's
-coordinator with its call log emptied after every call, a local bucket that discards the PUT, the real fetch. ctx ids
-32/32/1/25 bytes (org, member, epoch, snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET.
+This Mac, at abc03d4efd (c3a1 and c3a2 below it, the five memoryAt seams in), node v26.8.1 --expose-gc, one run each,
+every run in the heavy queue; harness in the session scratch folder, the 500,000-file tree deleted after. Real
+takeSnapshot, an all-free walk over a table primed in memory, poolfake's coordinator with its call log emptied after
+every call, a local bucket that discards the PUT, the real fetch. ctx ids 32/32/1/25 bytes (org, member, epoch,
+snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 60-byte files, paths of 17 bytes
+(`d123/f0123456.txt`), j3 by c2c's M1 thirds chunker.
 - Control (section 8): valid at j1's just-fits tree: the stringify string +108.7 MiB heapUsed, the Buffer +100.0 MiB
   external.
-- Search: j1 just-fits 315,000 files (316,000 ends at the pre-walk expectation; JSON 126,000,227 bytes, 33.4 MiB under
-  the budget); j3 just-fits 169,000 files, 507,000 names (170,000 ends tooManyPieces in the walk; JSON 160,212,227
-  bytes, 0.8 MiB under). Upper bounds 500,000 and 333,333 end at the expectation; N = 1 completes; no pass above a fail.
-- Part (ii), second runs (every file predicted), heapUsed + external at the peak, upload-before-ask: j1 557.9 + 248.3
-  = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end 532.3). Part (ii) is
-  902.4 MiB, under 1 GiB; this is lower than section 8 expected, because at the real budget the walk stops at 315,000
-  or 169,000 files. Part (i) (500,000 x 3, c2c 1,601.8 MiB) is unchanged, so the gate still fails on (i).
-- Found: after putManifest returns, the REAL fetch (undici) still holds two sealed-size buffers (uploadManifest's copy
-  as request.body.source, and a copy in its body stream's queue; heap-snapshot retainer paths), through the list and
-  the table writes, after gc. So step 10's `sealedP = null` does not free that memory. For slice d.
-- maxRSS rose 1,366.8 (j1) and 2,197.6 MiB (j3) through the phase in first runs: the seal worker and allocator, outside
-  the gate figure.
+- Search: section 8's endpoints first (the upper bound, then N = 1), then the first two probes inside the interval
+  seeded from the charges rather than at the midpoint (decisions D4; bisection would have gone on had they missed),
+  4 probes a shape, the largest pass and the smallest fail 1,000 files apart, no pass above a fail (the monotonic
+  assumption held over every probe; it is not proved). j1 just-fits 315,000 files: 316,000 ends at the PRE-WALK EXPECTATION, not the JSON budget (JSON
+  126,000,227 bytes, 33.4 MiB of JSON headroom left; the expectation charges 511 bytes a file here, the 17-byte path
+  twice among them, so this stop depends on path length). j3 just-fits 169,000 files, 507,000 names: 170,000 ends
+  tooManyPieces in the walk (JSON 160,212,227 bytes, 0.8 MiB under); the thirds chunker makes the expectation
+  under-count j3's names, and the walk fires first. So both trees are just-fits for THIS tree shape. Upper bounds
+  500,000 and 333,333 end at the expectation; N = 1 completes.
+- Part (ii), second runs (every file predicted), heapUsed + external at the seams, peak at upload-before-ask: j1
+  557.9 + 248.3 = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end
+  532.3). Part (ii) is 902.4 MiB at the seams, under 1 GiB; this is lower than section 8 expected, because at the real
+  budget and for this tree shape the walk stops at 315,000 or 169,000 files. Part (i) (500,000 x 3; c2c 1,601.8 MiB
+  there, 1,085.2 at the gate, both over 1 GiB) is unchanged, so the gate still fails on (i).
+- maxRSS (section 8's rule): a positive delta shows a peak between seams that the gate figure does not count; a delta
+  of 0 shows nothing. First runs: +1,366.8 (j1), +2,197.6 MiB (j3). Second runs, the gate arm: 0 (j1, blind: the first
+  run in the same process set the mark) and +471.1 (j3). The cause is reasoned, not measured (no instrument in the
+  worker): the seal worker's own heap and the allocator.
+- Found: after putManifest returns, external stays at two sealed-size buffers through the list and the table writes,
+  after gc. A heap snapshot at 20,000 files (not at the gate trees) traced both to the REAL fetch (undici):
+  uploadManifest's copy as request.body.source, and a copy in its body stream's queue. With a fetch stand-in that holds
+  nothing, one sealed-size buffer was still held after putManifest, and it was not traced. So step 10's
+  `sealedP = null` does not free that memory while fetch holds its copy, and the released buffer is not the whole cut.
+  For slice d.
+- Not in the figure, and each could move it: the seal worker's heap and the allocator (only maxRSS sees them), a table
+  loaded from disk (the prime is a started table in memory), and trees with longer paths or other file sizes than
+  these.
 - Reached-where: (a) 500,000 x 1, (b) 333,333 x 3 and (c) 500,000 x 3 all end at the pre-walk expectation. Raised (past
-  the real budget, not for the gate): (a) and (b) seal 201,326,708 and 318,767,220 bytes and end at uploadManifest's
-  size check (peaks 1,008.3 and 1,276.3 MiB at after-post); (c) ends at section 2's pool-name guard after a walk-end of
-  1,344.0 MiB.
+  the real budget, not for the gate; first runs): (a) and (b) seal 201,326,708 and 318,767,220 bytes and end at
+  uploadManifest's size check (peaks 1,008.3 and 1,276.3 MiB at after-post); (c) ends at section 2's pool-name guard
+  after a walk-end of 1,344.0 MiB.
 - Full record (commands, every reading, free memory before and after): the c3a3 PR.
