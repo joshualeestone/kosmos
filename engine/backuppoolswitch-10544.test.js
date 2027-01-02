@@ -136,12 +136,18 @@ test('S14 the gate answers exactly the stated figures over a mixed tree (8 bound
   assert.deepEqual(a.weeklyCost, e.weeklyCost);
   assert.deepEqual(a.remaining, { objects: 1e9, bytes: 2 ** 50 });
 });
-test('S14 boundary: remaining at worstCase + weeklyCost admits in both units; one byte less refuses; one object less refuses', () => {
+test('S14 boundary, bytes arm: remaining bytes at worstCase + weeklyCost admits; one byte less refuses', () => {
   const v = mixed();
   const e = expected(v);
   const fit = sum(e.worstCase, e.weeklyCost);
-  assert.equal(ps.gateFor({ remaining: fit }).poolGate(v).go, true, 'an exact fit admits');
-  assert.deepEqual(ps.gateFor({ remaining: { objects: fit.objects, bytes: fit.bytes - 1 } }).poolGate(v), { go: false }, 'one byte less refuses');
+  assert.equal(ps.gateFor({ remaining: { objects: fit.objects + 1000, bytes: fit.bytes } }).poolGate(v).go, true, 'an exact fit in bytes admits');
+  assert.deepEqual(ps.gateFor({ remaining: { objects: fit.objects + 1000, bytes: fit.bytes - 1 } }).poolGate(v), { go: false }, 'one byte less refuses');
+});
+test('S14 boundary, objects twin: remaining at worstCase + weeklyCost in both units admits; one object less (bytes exact) refuses', () => {
+  const v = mixed();
+  const e = expected(v);
+  const fit = sum(e.worstCase, e.weeklyCost);
+  assert.equal(ps.gateFor({ remaining: fit }).poolGate(v).go, true, 'an exact fit in both units admits');
   assert.deepEqual(ps.gateFor({ remaining: { objects: fit.objects - 1, bytes: fit.bytes } }).poolGate(v), { go: false }, 'one object less refuses');
 });
 test('S14 the fallback manifest bound: weeklyCost is KNOWN + 8 x M_weekly and worstCase\'s manifest term is 8 x M_pool, exactly', () => {
