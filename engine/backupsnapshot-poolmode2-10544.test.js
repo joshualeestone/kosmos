@@ -1479,7 +1479,7 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    straight after the stringify, after-post straight after `json = null;` which is straight after the postMessage,
    upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches straight
    after poolBatchesOf, after-manifest-names straight after setManifestNames. Each neighbour is pinned as its whole
-   code line (code round 6 W2), so a removal, a move (even one line), a deferral, code put beside a pinned line or
+   code line (code round 6 W2), so a removal, a move that leaves its pinned line behind (even by one line), a deferral, code put beside a pinned line or
    appended to one goes red, and M2a's "once each" reds a second call placed anywhere else; so does a reformat of a
    site or a neighbour (the safe direction), but not a comment edit or a blank line (code round 4 N2, round 6 W1, N5):
    comments are taken out of each line first, and code after a block comment's close is code. Because every site is pinned to the code
@@ -1489,12 +1489,11 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    deps), so a wrapper there, or a memoryAt key added to dPool (uploadManifest inherits the hook from deps), goes red,
    a harmless plain wrapper included (the safe direction).
    M2c is a tripwire against ACCIDENTAL edits (a move, a reformat that changes meaning, a wrapper added without knowing
-   the seams), not a guard against deliberate evasion, which a regex over source cannot be (decision D13 in the c3a3
-   decisions notes); the real guarantee is section 8's site list and M2a's runtime checks. Known shapes it does not see
+   the seams), not a guard against deliberate evasion, which a regex over source cannot be (decision D13 in the c3a3 PR); the real guarantee is section 8's site list and M2a's runtime checks. Known shapes it does not see
    (code round 3 W2), which the list covers as accidental shapes, not every deliberate one: code added further up that
    leaves the pinned neighbours in place (an await, a release, anything that changes what is held at the reading), a
-   wrapper that never writes the name memoryAt (a Proxy over deps, a computed key), and a string holding ` //` or `/*`
-   on a pinned line; those are review questions.
+   wrapper that never writes the name memoryAt (a Proxy over deps, a computed key), a string holding `/*` anywhere in the
+   three files or ` //` on a pinned line (code round 7 N1); those are review questions.
    M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
    the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
    out. */
@@ -1567,7 +1566,7 @@ test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, betw
   // comments are taken out (a /* */ block, one that spans lines included, and a // to the line's end that starts it or
   // follows a space). A line with no code left (blank, or wholly comment) is skipped when walking to the neighbours, and
   // the scans for a site, an anchor and the name memoryAt read the code only, so a comment edit or a blank line does not
-  // red, and code after a `*/` is code. A tripwire against accidental edits (decision D13 in the c3a3 decisions notes):
+  // red, and code after a `*/` is code. A tripwire against accidental edits (decision D13 in the c3a3 PR):
   // a string holding ` //` or `/*` would fool it, and no such string is in the three files.
   const codeOf = (lines) => {
     let inBlock = false;

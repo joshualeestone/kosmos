@@ -711,7 +711,7 @@ carried naming key and reads each chunk at its pool key.
     pinned, code round 4 N2, code round 5 N1, code round 6 W1 and N5), because the key sets, the batches and sealOffThread's string
     are locals no runtime state in the test can see (code round 2 W1, W2, W3); and M2a's hook requires each reading
     to run synchronously inside its site's own function (the stack names sealOffThread, uploadManifestInner,
-    sendPoolList or snapshotInner; code round 4 W2). So a removal, a move (even one line) or a deferral of a site, or
+    sendPoolList or snapshotInner; code round 4 W2). So a removal, a move that leaves its pinned line behind (even by one line) or a deferral of a site, or
     of the hand-over that passes memoryAt to sealOffThread, sendPoolList or uploadManifest, goes red, and M2a's "once
     each" reds a second call placed anywhere else. Because every site is pinned to the code line straight above it, a
     line put straight above a site, an unbraced `if` among them, goes red too (code round 4 N3). M2c pins the
@@ -725,8 +725,10 @@ carried naming key and reads each chunk at its pool key.
     c3a3 decisions notes, in the PR). Not seen by any check, and each a review question (the list covers accidental
     shapes, not every deliberate one): code added further up that leaves the pinned neighbours in place (an await, a
     release, anything that changes what is held at the reading; code round 3 W2), a wrapper that never writes the
-    name memoryAt (a computed key, a Proxy over deps; code round 5 W3), and a string holding ` //` or `/*` on a pinned
-    line (code round 6 W1); and M2b, the same tree run with memoryAt
+    name memoryAt (a computed key, a Proxy over deps; code round 5 W3), a string holding `/*` anywhere in the three files (it hides code up to the next `*/`) or ` //` on a pinned
+    line (code round 6 W1, round 7 N1), and a `//` comment written straight after code with no space, which is read
+    as code (the safe direction; round 7 N2). A site moved together with its pinned line stays green, harmlessly
+    (round 7 N3); and M2b, the same tree run with memoryAt
     undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
     `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
     manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,
