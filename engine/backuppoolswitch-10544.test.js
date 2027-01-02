@@ -1,7 +1,7 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10544 poolswitch d1 (plan .claude/plans/poolswitch-10544.md section 7): the new module's own parts. S4 the
-   probe over the shared fake relay, S9's round trips through the real state write, S11's constant, S14 the gate and
+   probe over the shared fake relay, S3's otherEpoch answer of the probe itself, S9's round trips through the real state write, S11's constant, S14 the gate and
    re-gate arithmetic. Nothing leaves the machine. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
