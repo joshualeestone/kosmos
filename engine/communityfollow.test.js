@@ -1713,6 +1713,7 @@ test('kosmos#12137 review 1: a seen post that a reply on the page answers keeps 
     const shown = shownOf(r.text);
     assert.ok(shown.includes(2), 'the seen post with a reply on the page lost its place:\n' + r.text);
     assert.ok(!shown.includes(1), 'CONTROL: the seen post without a reply is the one given up:\n' + r.text);
+    assert.ok(r.text.includes('1 newer post you were already shown is left out to make room for ones you have not seen.'), 'the one-post line:\n' + r.text);
     assert.deepEqual(shown.filter((n) => n > 2).sort(), [3, 4, 5, 6], 'all four new posts shown');
   } finally { await b.close(); }
 });

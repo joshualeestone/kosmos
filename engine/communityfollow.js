@@ -575,10 +575,6 @@ const PAST_DEPTH = 'Kosmos reads only up to the newest ' + FEED_ITEMS_MAX + ' it
    cleaned as community home cleans one (shownText) and loses brackets and id-shaped text as a name does. The command
    carries home's --public on a computer whose company community is on (these are public posts). Newest first
    (kosmos#11060). */
-/** kosmos#12137 review 2: said when seen newest-page posts gave their places to new ones, so a heading that says "newest"
- *  is not taken to mean nothing newer exists. They come back whenever nothing new is left. */
-const gaveUpLine = (n) => plural(n, 'newer post', 'newer posts') + ' you were already shown ' + (n === 1 ? 'is' : 'are')
-  + ' left out to make room for ones you have not seen; they come back when nothing new is left.';
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const moreBehind = (items, cutShort) => {
   const n = items.length;
@@ -602,6 +598,11 @@ const moreBehind = (items, cutShort) => {
   });
   return head + '. Read each one now with: kosmos community read --post <post id>' + flag + ' (any titles below are the authors\' words)\n' + lines.join('\n');
 };
+/** kosmos#12137 review 2: said when seen newest-page posts gave their places to new ones, so a heading that says "newest"
+ *  is not taken to mean nothing newer exists. Review 3: no promise of when they show again (a moving feed can carry them
+ *  off the newest page). */
+const gaveUpLine = (n) => plural(n, 'newer post', 'newer posts') + ' you were already shown ' + (n === 1 ? 'is' : 'are')
+  + ' left out to make room for ones you have not seen.';
 let READ_PAGES_MS = 10000;
 function _setReadPagesMs(ms) { READ_PAGES_MS = Number.isFinite(ms) ? ms : 10000; }   // tests: the older pages' bound
 let READ_TOTAL_MS = 20000;
