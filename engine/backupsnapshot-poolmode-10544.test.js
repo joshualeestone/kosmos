@@ -220,6 +220,8 @@ test('C1 refusals: each answers input, falls through, charges nothing, sends not
       assert.equal(statOfs, 0, `${label}: no statOf`);
       assert.equal(nows, 0, `${label}: the refusals run before the clock reads`);
       assert.equal(r.because, r.pool.because, `${label}: a refusal keeps its own sentence`);
+      // c3a C14 (Reaching the phase): the lastSealed arm is refused by its own check, not by another input refusal.
+      if (label === 'a lastSealed') assert.equal(r.pool.because, 'pool mode takes no last sealed hash and no hand-over');
     }
     const r31 = await take(k, w, t, { poolNamingKey: crypto.randomBytes(31) });
     assert.equal(r31.pool.end, 'failed');
@@ -556,8 +558,8 @@ test('C17 endings: each forced ending falls through with the fixed sentence and 
     assert.equal(r.added.size, 0, label);
     assert.equal(r.pool.fallThrough, true, label);
     for (const f of ['overAllowance', 'otherEpoch', 'newPeriod', 'grantedPeriod', 'tooLarge', 'personActs', 'measuredStop', 'code', 'moved']) assert.equal(Object.hasOwn(r, f), false, `${label}: no top-level ${f}`);
-    // Every top-level key is one of the nine allowed (review round 7 N4), not only the named flags above.
-    const TOP = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
+    // Every top-level key is one of the ten allowed (review round 7 N4; c3a2 D5 adds chargedPeriod), not only the named flags above.
+    const TOP = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool', 'chargedPeriod']);
     for (const f of Object.keys(r)) assert.ok(TOP.has(f), `${label}: top-level ${f} is not an allowed key`);
     assert.equal(Object.hasOwn(r.pool, 'past'), false, label);
     assert.equal(Object.hasOwn(r.pool, 'demotedNames'), false, label);
@@ -1202,5 +1204,185 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
     assert.equal(snap.periodOf(base + 6 * DAY), snap.periodOf(base), 'premise: one period');
     assert.ok(base + 44 * DAY > base + 39 * DAY + 3600 * 1000, 'premise: past the start-time ceiling');
     reached(rl); assert.equal(rl.pool.end, 'complete', rl.pool.because);
+  } finally { w.done(); }
+});
+
+/* ---- kosmos#10544 c3a2 (plan .claude/plans/poolseal-10544.md "Checks to write"): the manifest phase, through its
+   stand-ins (fakeManifest for uploadManifest, fakeList for sendPoolList). Each arm follows "Reaching the phase". ---- */
+
+test('c3a C1 the pool hash: tagged apart from the weekly hash even on one key id; the weekly hash pinned', () => {
+  const ctx = { epoch: '1' }, pk = Buffer.alloc(32, 7), id = 'ab'.repeat(8);
+  const m = { files: [{ path: 'a/x.txt', size: 3, chunks: ['c'.repeat(64)] }], redacted: [], skipped: [], skippedNotListed: [] };
+  const weekly = snap.contentHash(ctx, pk, id, m);
+  assert.equal(weekly, WEEKLY_VECTOR, 'the weekly hash over a fixed manifest is unchanged');
+  assert.notEqual(snap.poolContentHash(ctx, pk, id, m), weekly, 'the same key id given as both: still apart');
+  assert.notEqual(snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), weekly);
+  assert.equal(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, id, m), 'stable over two calls');
+  assert.notEqual(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), 'the pool key id is covered');
+});
+const WEEKLY_VECTOR = '01217045f57a9ec227f81803f9f6de611b73a20656fe4ca2a674c3f0511e0574';   // contentHash at origin/main over the same inputs (computed from main's source)
+
+test('c3a C9 key arms: a key under another member ends weekly; a key under the next period carries chargedPeriod top-level', async () => {
+  const w = tree({ 'a/one.txt': text(20) });
+  const k = keys();
+  try {
+    const fm = fakeManifest({ key: `o1/m2/1/${PERIOD}/m-other` });
+    const r = await take(k, w, await newTable(), {}, { uploadManifest: fm.fn });
+    assert.ok(fm.calls.length >= 1, `premise: reached the manifest phase (${r.pool.end}: ${r.pool.because})`);
+    assert.equal(r.pool.end, 'weekly', r.pool.because);
+    assert.match(r.pool.because, /not this snapshot's/);
+    assert.equal(r.pool.newPeriod, undefined);
+    assert.equal(r.pool.grantSpent, true);
+    const next = snap.periodOf(T0 + WEEK);
+    const fn = fakeManifest({ key: `o1/m1/1/${next}/m-next` });
+    const rn = await take(k, w, await newTable(), {}, { uploadManifest: fn.fn });
+    assert.ok(fn.calls.length >= 1, `premise: reached the manifest phase (${rn.pool.end}: ${rn.pool.because})`);
+    assert.equal(rn.ok, false);
+    assert.equal(rn.pool.end, 'newPeriod', rn.pool.because);
+    assert.equal(rn.pool.newPeriod, true);
+    assert.equal(rn.pool.fallThrough, true);
+    assert.equal(rn.chargedPeriod, next, 'chargedPeriod top-level (D5)');
+    assert.equal(Object.hasOwn(rn.pool, 'chargedPeriod'), false);
+    assert.equal(Object.hasOwn(rn, 'overAllowance'), false, 'overAllowance never top-level');
+    // CONTROL: the default key (this member, this period) completes.
+    const rc = await take(k, w, await newTable());
+    reached(rc); assert.equal(rc.pool.end, 'complete', rc.pool.because);
+  } finally { w.done(); }
+});
+
+test('c3a C10 the re-gate before the grant: a pending demotion is re-gated at step 5; a no ends regate before any ask', async () => {
+  const P = text(40, 'P');
+  const w = tree({ 'a/1.txt': P, 'a/2.txt': P });
+  const k = keys();
+  try {
+    const arm = async (no) => {
+      const t = await newTable();
+      await prime(k, w, t);
+      t.setStat(Object.assign({}, t.statOf('a/2.txt'), { names: [crypto.createHash('sha256').update('other').digest('hex')] }));
+      t.stats.delete('a/1.txt');
+      const store = fakeStore(), fm = fakeManifest(), views = [];
+      // Names both hooks (the re-gate exception): no ONLY on the step 5 call, go with the file's WC and WK elsewhere.
+      const r = await take(k, w, t, {}, { batchBytes: 1, poolStoreBatch: store.fn, uploadManifest: fm.fn, poolRegate: (v) => {
+        views.push({ phase: v.phase, demoted: v.demoted.map((d) => [d.path, d.kind]) });
+        if (no && v.phase === 'walk' && v.demoted.some((d) => d.path === 'a/2.txt')) return { go: false };
+        return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } };
+      } });
+      return { r, store, fm, views };
+    };
+    const { r, store, fm, views } = await arm(true);
+    assert.deepEqual(views.map((v) => v.phase), ['pass', 'walk'], 'premise: the pass re-gate, then the walk re-gate');
+    assert.deepEqual(views[1].demoted, [['a/2.txt', 'names']]);
+    assert.equal(store.calls.length, 1, 'premise: the walk ran its one batch first');
+    assert.equal(r.pool.end, 'regate', r.pool.because);
+    assert.equal(r.pool.because, 'the pool re-gate did not say go');
+    assert.equal(r.manifestAsks, 0);
+    assert.equal(fm.calls.length, 0);
+    const c = await arm(false);
+    reached(c.r); assert.equal(c.r.pool.end, 'complete', `CONTROL: ${c.r.pool.because}`);
+  } finally { w.done(); }
+});
+
+/* The seal marker (c3a C16, used by C11 too): a stub worker that writes a marker file, then runs the real seal worker. */
+function sealMarker() {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'seal-'));
+  const marker = path.join(dir, 'sealed'), file = path.join(dir, 'worker.js');
+  fs.writeFileSync(file, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'x');\nrequire(${JSON.stringify(path.join(__dirname, 'backupseal-worker.js'))});\n`);
+  return { file, sealed: () => fs.existsSync(marker), reset: () => fs.rmSync(marker, { force: true }) };
+}
+
+test('c3a C11 manifest bytes: eight sealed sizes reserved before the first ask, one charged per ask, one more per replay', async () => {
+  const w = tree({ 'a/one.txt': text(20), 'a/two.txt': text(30, 't') });
+  const k = keys();
+  try {
+    const counting = () => { const c = { n: 0 }; c.fn = async () => { c.n += 1; return true; }; return c; };
+    // The size: a complete run's one sealed manifest. Its charge.bytes is exactly one size, so the walk charged 0 bytes.
+    const m0 = fakeManifest();
+    const r0 = await take(k, w, await newTable(), {}, { uploadManifest: m0.fn });
+    reached(r0); assert.equal(r0.pool.end, 'complete', r0.pool.because);
+    const size = m0.calls[0].bytes.length;
+    assert.ok(size > 0);
+    assert.equal(r0.pool.charge.bytes, size, 'one grant: the charge rose by exactly one sealed size (from 0)');
+    // The edge: worstCase.bytes exactly 0 + 8 x size asks.
+    const bm = counting(), me = fakeManifest();
+    const re = await take(k, w, await newTable(), {}, Object.assign(budget({ objects: WC.objects, bytes: 8 * size }), { uploadManifest: me.fn, beforeManifest: bm.fn }));
+    reached(re); assert.equal(re.pool.end, 'complete', re.pool.because);
+    assert.equal(me.calls[0].bytes.length, size, 'premise: the same sealed size');
+    assert.equal(bm.n, 1);
+    // One byte less ends budget at step 8: nothing asked, no reservation written.
+    const bl = counting(), ml = fakeManifest();
+    const rl = await take(k, w, await newTable(), {}, Object.assign(budget({ objects: WC.objects, bytes: 8 * size - 1 }), { uploadManifest: ml.fn, beforeManifest: bl.fn }));
+    assert.equal(rl.pool.end, 'budget', rl.pool.because);
+    assert.equal(rl.pool.because, snap.MANIFEST_BYTES_WHY);
+    assert.equal(rl.manifestAsks, 0);
+    assert.equal(ml.calls.length, 0);
+    assert.equal(bl.n, 0, 'beforeManifest never called');
+    // The roomLeft half: ample bytes, the last storeBatch's full figure too small for the run: budget at step 5.
+    const seal = sealMarker(), br = counting(), mr = fakeManifest();
+    const rr = await take(k, w, await newTable(), {}, { uploadManifest: mr.fn, beforeManifest: br.fn, sealWorkerFile: seal.file,
+      poolStoreBatch: fakeStore((i, items, run) => ({ remaining: { objects: 5, bytes: 2 ** 50 }, chargeAtRemaining: { ...run.charge } })).fn });
+    assert.equal(rr.pool.end, 'budget', rr.pool.because);
+    assert.equal(rr.pool.because, snap.POOL_ROOM_WHY);
+    assert.equal(rr.manifestAsks, 0);
+    assert.equal(seal.sealed(), false, 'no seal spent');
+    assert.equal(br.n, 0);
+    // beforeManifest refusing ends weekly, falling through, nothing asked.
+    const mb = fakeManifest();
+    const rb = await take(k, w, await newTable(), {}, { uploadManifest: mb.fn, beforeManifest: async () => false });
+    assert.equal(rb.pool.end, 'weekly', rb.pool.because);
+    assert.equal(rb.pool.fallThrough, true);
+    assert.equal(rb.pool.because, 'this computer could not keep the backup state, so no manifest was asked for');
+    assert.equal(rb.manifestAsks, 0);
+    assert.equal(mb.calls.length, 0);
+    // A replayed ask charges the size twice.
+    const mp = fakeManifest({ replayed: true });
+    const rp = await take(k, w, await newTable(), {}, { uploadManifest: mp.fn });
+    reached(rp); assert.equal(rp.pool.end, 'complete', rp.pool.because);
+    assert.equal(rp.manifestAsks, 1);
+    assert.equal(rp.pool.charge.bytes, 2 * size, 'an ask and its replay: two sealed sizes');
+    // At the doubled reserve's edge, one replayed ask: the charge stays within the worst case (the invariant).
+    const rpe = await take(k, w, await newTable(), {}, Object.assign(budget({ objects: WC.objects, bytes: 8 * size }), { uploadManifest: fakeManifest({ replayed: true }).fn }));
+    reached(rpe); assert.equal(rpe.pool.end, 'complete', rpe.pool.because);
+    assert.ok(rpe.pool.charge.bytes <= 8 * size);
+    // Four asks, each replayed: exactly the reserve at the edge; one byte less asks nothing.
+    const r4 = await take(k, w, await newTable(), {}, Object.assign(budget({ objects: WC.objects, bytes: 8 * size }), { uploadManifest: fakeManifest({ asks: 4, replayed: true }).fn }));
+    reached(r4); assert.equal(r4.pool.end, 'complete', r4.pool.because);
+    assert.equal(r4.manifestAsks, 4);
+    assert.equal(r4.pool.charge.bytes, 8 * size);
+    const r4l = await take(k, w, await newTable(), {}, Object.assign(budget({ objects: WC.objects, bytes: 8 * size - 1 }), { uploadManifest: fakeManifest({ asks: 4, replayed: true }).fn }));
+    assert.equal(r4l.pool.end, 'budget', r4l.pool.because);
+    assert.equal(r4l.pool.because, snap.MANIFEST_BYTES_WHY);
+    assert.equal(r4l.manifestAsks, 0);
+    assert.ok(r4l.pool.charge.bytes <= 8 * size - 1, 'the charge never passes the worst case');
+  } finally { w.done(); }
+});
+
+test('c3a C16 the guards: too many pool names and no bucket end weekly before the seal', async () => {
+  const w = tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2'), 'a/3.txt': text(20, '3') });
+  const k = keys();
+  try {
+    const seal = sealMarker();
+    const arm = async (input, deps) => {
+      seal.reset();
+      const fm = fakeManifest();
+      let before = 0;
+      const r = await take(k, w, await newTable(), input, Object.assign({ uploadManifest: fm.fn, sealWorkerFile: seal.file, beforeManifest: async () => { before += 1; return true; } }, deps));
+      return { r, asks: fm.calls.length, before, sealed: seal.sealed() };
+    };
+    const a = await arm({}, { maxPoolPerManifest: 2 });
+    assert.equal(a.r.pool.end, 'weekly', a.r.pool.because);
+    assert.equal(a.r.pool.because, snap.TOO_MANY_POOL_WHY);
+    assert.equal(a.sealed, false, 'no seal');
+    assert.equal(a.asks + a.before, 0);
+    const t0 = await newTable();
+    const b = await arm({ pool: { table: t0, bucket: null, deadlineMs: Date.now() + 10 * 60 * 1000 } });
+    assert.equal(b.r.pool.end, 'weekly', b.r.pool.because);
+    assert.equal(b.r.pool.because, snap.NO_BUCKET_WHY);
+    assert.equal(b.sealed, false, 'no seal');
+    assert.equal(b.asks + b.before, 0);
+    // CONTROL: the seam at 3 (three distinct names) reaches the seal and completes.
+    const c = await arm({}, { maxPoolPerManifest: 3 });
+    assert.ok(c.asks >= 1, `premise: reached the manifest phase (${c.r.pool.end}: ${c.r.pool.because})`);
+    assert.equal(c.r.pool.end, 'complete', c.r.pool.because);
+    assert.equal(c.sealed, true, 'CONTROL: the seal ran (the marker is written)');
   } finally { w.done(); }
 });
