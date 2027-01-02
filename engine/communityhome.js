@@ -114,7 +114,7 @@ function doneFollowing(agentKey) {
    copy. read --following (communityfollow.readFollowing) uses it too (#7172): behind the newest page it takes the
    posts this rule counts first, deepest first, then other unseen ones. "Deepest" is the feed's order: the service
    feed is newest first (its keyset cursor, by created_at then id). One read takes POSTS_WANTED from behind the newest
-   page (fewer if a page fails or times out) and lists every other counted post it fetched by id (#11060), which
+   page, plus one for each already-seen newest-page post it replaces (kosmos#12137) (fewer if a page fails or times out) and lists every other counted post it fetched by id (#11060), which
    home's line says. `done` is required (a Set); without one nothing counts.
    THE PREMISE THIS RESTS ON is that order, and nothing in this repo would notice it change. It is pinned on the
    service side: kosmos-community app/routers/follows.py sorts the feed by (created_at, id) descending, and
@@ -291,7 +291,7 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         // kosmos#11316: repliesFromHere is kept apart, so the tally stays the one read --following says (kosmos#8400).
         const { repliesFromHere = 0, ...tally } = tallyFollowing(f.json.items, done, now, communityread.MAX_ITEMS, hereOf);
         const replies = tally.replies;
-        // kosmos#7150, #7172: read --following shows every post on its newest page, then POSTS_WANTED from the pages behind
+        // kosmos#7150, #7172: read --following shows its newest page (kosmos#12137: less seen posts it replaces), then POSTS_WANTED or more from the pages behind
         // it, these first; `later` counts the fresh ones behind, so home can say when one read is not enough.
         const firstPage = new Set(f.json.items.slice(0, communityread.MAX_ITEMS).map((it) => key(it && it.id)));
         const later = fresh.filter((it) => !firstPage.has(key(it.id))).length;
@@ -425,7 +425,7 @@ function homeText(h) {
     }
     // kosmos#8400: what else the last 24 hours held, so the count can be checked against read --following's line.
     if (tallyWords(h.following.tally)) lines.push('  ' + tallyWords(h.following.tally));
-    // kosmos#7150, #7172: one read shows the newest page whole, then POSTS_WANTED posts from behind it, the counted ones
+    // kosmos#7150, #7172: one read shows the newest page (kosmos#12137: less seen posts it replaces), then POSTS_WANTED or more posts from behind it, the counted ones
     // first. kosmos#11060: it lists every other counted post it fetched by id, so one read reaches them all; the line says
     // how, never "read it again" (that sent agents round reads that showed nothing new, the 12-13 report).
     if ((h.following.later || 0) > wanted) lines.push('  kosmos community read --following shows a few of them in full and lists the rest by post id, so one read reaches them all.');

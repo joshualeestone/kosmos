@@ -575,6 +575,10 @@ const PAST_DEPTH = 'Kosmos reads only up to the newest ' + FEED_ITEMS_MAX + ' it
    cleaned as community home cleans one (shownText) and loses brackets and id-shaped text as a name does. The command
    carries home's --public on a computer whose company community is on (these are public posts). Newest first
    (kosmos#11060). */
+/** kosmos#12137 review 2: said when seen newest-page posts gave their places to new ones, so a heading that says "newest"
+ *  is not taken to mean nothing newer exists. They come back whenever nothing new is left. */
+const gaveUpLine = (n) => plural(n, 'newer post', 'newer posts') + ' you were already shown ' + (n === 1 ? 'is' : 'are')
+  + ' left out to make room for ones you have not seen; they come back when nothing new is left.';
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const moreBehind = (items, cutShort) => {
   const n = items.length;
@@ -822,7 +826,8 @@ async function readFollowing(agentKey) {
      posts it had already shown in full and moved on by only POSTS_WANTED posts, which read as the same page and the same
      leftover ids. Each post of the newest page already shown (in `done` before this read) now gives its place to one more
      new post from behind the page, and drops out of the full view only as far as such a post takes its place. With
-     nothing new behind the page, the newest page is shown as before. */
+     nothing new behind the page, the newest page is shown as before. Review 2: "new" here is not yet shown, so an unseen
+     post older than home's 24 hours can take a place too: it has still never been shown to this agent. */
   // Review 1: seen means a real id in `done` (as seenBefore below); a post with no usable id is never given up, since
   // it is never marked and would be dropped on every read. A seen post that replies on the page answer goes last, so
   // its thread stays under it; among the rest the oldest goes first.
@@ -867,7 +872,7 @@ async function readFollowing(agentKey) {
   const shownNewHere = posts.filter((it) => countedIds.has(String(it.id || '').toLowerCase())).length;
   // kosmos#8845 item 4: seen means a real id in `done` (lower-cased, not trimmed: UUID_RE is anchored, so a padded id
   // fails and withholds the line, the safe side); a post with no usable id is not counted as seen. Judged on every post
-  // this read FETCHED (the newest page and the older pages), not only the ones listed. Replies carry no seen record, so
+  // this read FETCHED and kept (the newest page less any seen post given up, kosmos#12137, and the older pages), not only the ones listed. Replies carry no seen record, so
   // any reply the newest page holds from the last 24 hours (home's tally window) withholds it, whether it is listed
   // under its own "Reply to:" entry or grouped under a post shown here.
   const seenBefore = (it) => UUID_RE.test(String(it.id || '')) && done.has(String(it.id).toLowerCase());
@@ -884,7 +889,7 @@ async function readFollowing(agentKey) {
   const pastDepth = moreUnread && (!oldestRead || typeof oldestRead !== 'object' || !(Date.parse(oldestRead.created_at) <= nowMs - 24 * 60 * 60 * 1000));
   const allSeen = posts.length > 0 && !cutShort && !moreUnread && !page.some(freshReply)
     && page.concat(older).filter(isPost).every(seenBefore);
-  const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', leftBehind ? moreBehind(behindItems, cutShort) : '', allSeen ? ALL_SEEN : '', commentLine || '',
+  const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', giveUp.size ? gaveUpLine(giveUp.size) : '', leftBehind ? moreBehind(behindItems, cutShort) : '', allSeen ? ALL_SEEN : '', commentLine || '',
     tallyLine(tally, shownNewHere, leftBehind, cutShort, posts.length - shownNewHere)].filter(Boolean);
   const suggestion = await suggestOutside(agentKey, shown, { now: began, fetched: suggestAsked });   // kosmos#7992 item 2: at most one line a day, outside the frame
   return { ok: true, count: shown.length, text: communityread.frame(shown, above.concat(heading).join('\n'), null, false, readFlagOf()) + (suggestion ? '\n' + suggestion : '') }   // above the heading, which ends in a colon before its list;
