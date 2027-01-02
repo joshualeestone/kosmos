@@ -1430,3 +1430,247 @@ test('c3a C16 the guards: too many pool names and no bucket end weekly before th
     assert.equal(ri.sealedInProcess, 'worker-ended');
   } finally { w.done(); }
 });
+
+/* ---- kosmos#10544 c3b (plan .claude/plans/poolunch-10544.md "Checks to write"): the pool run's unchanged answer, step
+   3b. Each arm follows "Reaching the check": its subject's end first, the walk over the whole tree, and a lastSealed
+   from a priming run that completed. ---- */
+const HEX64 = /^[0-9a-f]{64}$/;
+const completed = (r, label = 'premise') => {
+  reached(r); assert.equal(r.pool.end, 'complete', `${label}: ${r.pool.end}: ${r.pool.because}`);
+  assert.match(r.sealedHash, HEX64, `${label}: a pool hash`);
+};
+/* The unchanged end, then the whole-tree premise (the dropped form when `dropped`). */
+function unchangedOver(r, n, dropped = false, label = '') {
+  assert.equal(r.pool.end, 'unchanged', `${label}${r.pool.end}: ${r.pool.because} / ${r.because}`);
+  assert.equal(r.files, n, `${label}premise: the walk covered the whole tree`);
+  if (dropped) {
+    assert.equal(r.statEntriesDropped, true, `${label}premise: the entries were dropped`);
+    assert.equal(Object.hasOwn(r, 'statEntries'), false, `${label}premise: no statEntries key`);
+  } else assert.equal(r.statEntries.length, n, `${label}premise: one entry per file`);
+}
+const U_FILES = { 'a/1.txt': text(20, 'u1'), 'a/2.txt': text(25, 'u2'), 'a/3.txt': text(30, 'u3') };
+/* A table primed with r1's stat entries, one file's left out when `leaveOut` names it (so the write is observable). */
+async function primedWith(r1, leaveOut) {
+  const t = await newTable();
+  for (const e of r1.statEntries) if (e.path !== leaveOut) t.setStat(e);
+  if (leaveOut) assert.equal(t.statOf(leaveOut), null, 'premise: the left-out entry is absent');
+  return t;
+}
+
+test('c3b U1 two pool runs over one tree: the second answers unchanged, asks and seals nothing, writes its stat cache', async () => {
+  const w = tree(U_FILES);
+  const k = keys();
+  try {
+    const r1 = await take(k, w, await newTable());
+    completed(r1);
+    const run2 = async (lastSealed) => {
+      const t2 = await primedWith(r1, 'a/3.txt');
+      const pend = [];
+      const realPending = t2.setPending.bind(t2);
+      t2.setPending = (x) => { pend.push(x); return realPending(x); };
+      const fm = fakeManifest(), fl = fakeList(), seal = sealMarker(), phases = [], views = [];
+      let before = 0;
+      const r = await take(k, w, t2, { lastSealed }, { uploadManifest: fm.fn, poolSendList: fl.fn, sealWorkerFile: seal.file,
+        beforeManifest: async () => { before += 1; return true; },
+        poolGate: (v) => { views.push(v); return GO(); },
+        poolRegate: (v) => { phases.push(v.phase); return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } }; } });
+      return { r, t2, pend, fm, fl, seal, before, phases, views };
+    };
+    const u = await run2(r1.sealedHash);
+    const r = u.r;
+    unchangedOver(r, 3);
+    assert.equal(r.ok, true);
+    assert.equal(r.unchanged, true);
+    assert.equal(r.sealedHash, r1.sealedHash);
+    assert.equal(r.manifestAsks, 0);
+    assert.equal(Object.hasOwn(r, 'askedAt'), false);
+    assert.equal(u.fm.calls.length, 0, 'no manifest grant asked');
+    assert.equal(u.fl.calls.length, 0, 'no pool list sent');
+    assert.equal(u.before, 0, 'no manifest request reservation');
+    assert.equal(u.seal.sealed(), false, 'no seal');
+    assert.equal(u.pend.length, 0, 'setPending never called');
+    assert.equal(u.phases.includes('walk'), false, 'premise: no walk re-gate (nothing pending at step 5)');
+    assert.deepEqual(u.views[0].extendNames, [], 'premise: the primed table proves no name, so nothing is charged');
+    assert.deepEqual(r.pool, { end: 'unchanged', fallThrough: false, reason: null, poolCount: r1.pool.poolCount, statsWritten: true,
+      because: undefined, bucketPrefix: PFX, charge: { objects: 0, bytes: 0 }, demoted: 0 });
+    assert.deepEqual(Object.keys(r), ['ok', 'unchanged', 'sealedHash', 'files', 'skipped', 'skippedList', 'uploaded', 'reused', 'added', 'bucket', 'manifestAsks', 'statEntries', 'pool']);
+    assert.equal(Object.hasOwn(r, 'because'), false);
+    assert.equal(r.uploaded, 0);
+    assert.equal(r.reused, 0);
+    assert.equal(r.added.size, 0);
+    // The table: the left-out entry written, every other entry equal to this run's, nothing pending, no manifest names.
+    const left = r.statEntries.find((e) => e.path === 'a/3.txt');
+    assert.ok(left, 'premise: the run entered the left-out file');
+    assert.deepEqual(u.t2.statOf('a/3.txt'), left, 'the left-out entry is written');
+    for (const e of r.statEntries) assert.deepEqual(u.t2.statOf(e.path), e, `${e.path}: equal to this run's entry`);
+    assert.equal(u.t2.pending, null);
+    assert.equal(u.t2.manifestNames.size, 0);
+    // CONTROL: the same run 2 given a hash that matches nothing seals, and its spy records the three setPending calls.
+    const c = await run2('f'.repeat(64));
+    completed(c.r, 'CONTROL');
+    assert.equal(c.seal.sealed(), true, 'CONTROL: the seal ran');
+    assert.equal(c.pend.length, 3, 'CONTROL: the record, null at step 12, null in the finally');
+    assert.ok(c.pend[0] && typeof c.pend[0] === 'object' && typeof c.pend[0].manifestKey === 'string', 'CONTROL: the record first');
+    assert.equal(c.pend[1], null);
+    assert.equal(c.pend[2], null);
+  } finally { w.done(); }
+});
+
+test('c3b U2 the stat cache on unchanged: dropped entries write none, the drop rule runs, a throw answers statsWritten false', async () => {
+  const w = tree(U_FILES);
+  const k = keys();
+  try {
+    const r1 = await take(k, w, await newTable());
+    completed(r1);
+    // (a) The entries dropped: the second file's entry throws, after the first was entered.
+    const ta = await primedWith(r1, 'a/3.txt');
+    let setStats = 0;
+    const realSet = ta.setStat.bind(ta);
+    ta.setStat = (e) => { setStats += 1; return realSet(e); };
+    const hooked = [];
+    const ra = await take(k, w, ta, { lastSealed: r1.sealedHash }, { entryHook: (f) => { hooked.push(f.path); if (f.path === 'a/2.txt') throw new Error('x'); } });
+    unchangedOver(ra, 3, true, '(a) ');
+    assert.deepEqual(hooked, ['a/1.txt', 'a/2.txt'], '(a) premise: the first file was entered before the second threw');
+    assert.equal(setStats, 0, '(a) no stat written from a run whose entries were dropped');
+    assert.equal(ra.pool.statsWritten, true);
+    // (b) Entries dropped as in (a): a listed file whose entry differs from the listing in size is dropped, an equal one kept.
+    const tb = await primedWith(r1);
+    const e3 = tb.statOf('a/3.txt'), e1 = tb.statOf('a/1.txt');
+    tb.setStat(Object.assign({}, e3, { size: e3.size + 1 }));
+    assert.equal(tb.statOf('a/3.txt').size, e3.size + 1, '(b) premise: the table holds the changed size');
+    const rb = await take(k, w, tb, { lastSealed: r1.sealedHash }, { entryHook: (f) => { if (f.path === 'a/2.txt') throw new Error('x'); } });
+    unchangedOver(rb, 3, true, '(b) ');
+    assert.equal(tb.statOf('a/3.txt'), null, '(b) the changed entry was dropped');
+    assert.deepEqual(tb.statOf('a/1.txt'), e1, '(b) the equal entry was kept');
+    // (c) A setStat that throws: still ok and unchanged, statsWritten false.
+    const tc = await primedWith(r1, 'a/3.txt');
+    tc.setStat = () => { throw new Error('setStat'); };
+    const rc = await take(k, w, tc, { lastSealed: r1.sealedHash });
+    unchangedOver(rc, 3, false, '(c) ');
+    assert.equal(rc.ok, true);
+    assert.equal(rc.unchanged, true);
+    assert.equal(rc.pool.statsWritten, false);
+  } finally { w.done(); }
+});
+
+test('c3b U3 a demoted name seals: by the walk\'s storeBatch and by the pass, the hash matching', async () => {
+  const w = tree(U_FILES);
+  const k = keys();
+  const N = poolNamesOf(k, U_FILES['a/2.txt'])[0];
+  try {
+    const r1 = await take(k, w, await newTable());
+    completed(r1);
+    assert.ok(Object.keys(storedOf(r1)).includes(N), 'premise: N is one of the tree\'s names');
+    // (a) storeBatch answers N demoted.
+    const ta = await primedWith(r1, 'a/3.txt');
+    const ra = await take(k, w, ta, { lastSealed: r1.sealedHash }, { poolStoreBatch: fakeStore(() => ({ demoted: [N] })).fn });
+    completed(ra, '(a)');
+    assert.equal(ra.sealedHash, r1.sealedHash, '(a) the hash matched: only the demotion decided');
+    assert.equal(ra.pool.demoted, 1);
+    // (b) The pass answers N demoted: the table predicts N and proves it short, so the pass asks it.
+    const tb = await primedWith(r1);
+    await proveName(tb, N, FLOOR() - 1);
+    let asked = null;
+    const pass = fakePass((names) => { asked = names.slice(); return { extended: names.filter((x) => x !== N), demoted: [N] }; });
+    const rb = await take(k, w, tb, { lastSealed: r1.sealedHash }, { poolExtendPass: pass.fn });
+    assert.deepEqual(asked, [N], '(b) premise: the pass asked N');
+    completed(rb, '(b)');
+    assert.equal(rb.sealedHash, r1.sealedHash, '(b) the hash matched: only the demotion decided');
+    assert.equal(rb.pool.demoted, 1);
+  } finally { w.done(); }
+});
+
+test('c3b U4 the hash separates the two kinds: a weekly hash never answers a pool run unchanged, nor a pool hash a weekly run', async () => {
+  const w = tree({ 'a/one.txt': text(20), 'a/two.bin': binary(600 * 1024, 'two'), 'a/empty.txt': Buffer.alloc(0) });
+  const k = keys();
+  try {
+    const wk = (input) => {
+      const um = { n: 0 };
+      const p = weekly(k, w, input, { uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((b, i) => [b.name, `o1/acct1/1/${PERIOD}/k${i}${crypto.randomBytes(3).toString('hex')}`])), lockedUntil: new Map(batch.map((b) => [b.name, FLOOR()])), bucket: 'bucket/' }),
+        uploadManifest: async () => { um.n += 1; return { ok: true, key: `o1/acct1/1/${PERIOD}/m${um.n}`, lockedUntilMs: FLOOR() }; } });
+      return p.then((r) => ({ r, um: um.n }));
+    };
+    // (a) The weekly run's hash given to a pool run: it seals, with another hash.
+    const w1 = await wk({});
+    assert.equal(w1.r.ok, true, w1.r.because);
+    assert.match(w1.r.sealedHash, HEX64, '(a) premise: a weekly hash');
+    const pa = await take(k, w, await newTable(), { lastSealed: w1.r.sealedHash });
+    completed(pa, '(a)');
+    assert.notEqual(pa.sealedHash, w1.r.sealedHash);
+    // (b) The pool run's hash given to a weekly run: it stores a manifest.
+    const wb = await wk({ lastSealed: pa.sealedHash });
+    assert.equal(wb.r.ok, true, wb.r.because);
+    assert.equal(wb.um, 1, '(b) the weekly manifest was uploaded');
+    assert.equal(Object.hasOwn(wb.r, 'unchanged'), false);
+    // CONTROL for (b): its own hash answers the weekly run unchanged, the stub not called.
+    const wc = await wk({ lastSealed: w1.r.sealedHash });
+    assert.equal(wc.r.unchanged, true, `CONTROL: ${wc.r.because}`);
+    assert.equal(wc.um, 0);
+    // (c) The pool unchanged answer's keys: the weekly unchanged answer's, plus pool.
+    const tc = await primedWith(pa);
+    const pc = await take(k, w, tc, { lastSealed: pa.sealedHash });
+    unchangedOver(pc, pa.files, false, '(c) ');
+    assert.deepEqual(Object.keys(pc), [...Object.keys(wc.r), 'pool']);
+  } finally { w.done(); }
+});
+
+test('c3b U5 the check sits after steps 2 and 3 and before steps 4 and 5', async () => {
+  const P = text(40, 'P');
+  const w = tree({ 'a/1.txt': P, 'a/2.txt': P });
+  const w3 = tree({ 'a/1.txt': text(20, '1'), 'a/2.txt': text(20, '2'), 'a/3.txt': text(20, '3') });
+  const k = keys();
+  try {
+    // (a) c3a C10's setup, copied: a names demotion pending at step 5, whose walk re-gate says no.
+    const arm = async (no, lastSealed) => {
+      const t = await newTable();
+      await prime(k, w, t);
+      t.setStat(Object.assign({}, t.statOf('a/2.txt'), { names: [crypto.createHash('sha256').update('other').digest('hex')] }));
+      t.stats.delete('a/1.txt');
+      const store = fakeStore(), fm = fakeManifest(), views = [];
+      const r = await take(k, w, t, lastSealed === undefined ? {} : { lastSealed }, { batchBytes: 1, poolStoreBatch: store.fn, uploadManifest: fm.fn, poolRegate: (v) => {
+        views.push({ phase: v.phase, demoted: v.demoted.map((d) => [d.path, d.kind]) });
+        if (no && v.phase === 'walk' && v.demoted.some((d) => d.path === 'a/2.txt')) return { go: false };
+        return { go: true, worstCase: { ...WC }, weeklyCost: { ...WK } };
+      } });
+      return { r, store, fm, views };
+    };
+    const ctl = await arm(true);
+    assert.deepEqual(ctl.views.map((v) => v.phase), ['pass', 'walk'], '(a) CONTROL premise: the pass re-gate, then the walk re-gate');
+    assert.deepEqual(ctl.views[1].demoted, [['a/2.txt', 'names']]);
+    assert.equal(ctl.store.calls.length, 1);
+    assert.equal(ctl.r.pool.end, 'regate', `(a) CONTROL: ${ctl.r.pool.end}: ${ctl.r.pool.because}`);
+    assert.equal(ctl.r.pool.because, 'the pool re-gate did not say go');
+    const go = await arm(false);
+    completed(go.r, '(a) the lastSealed source');
+    const a = await arm(true, go.r.sealedHash);
+    unchangedOver(a.r, 2, false, '(a) ');
+    assert.deepEqual(a.views.map((v) => v.phase), ['pass'], '(a) no walk re-gate');
+    assert.equal(a.store.calls.length, 1, '(a) the walk ran its batch');
+    assert.equal(a.r.manifestAsks, 0);
+    // The three-file tree's lastSealed.
+    const r0 = await take(k, w3, await newTable());
+    completed(r0);
+    // (b) c3a C11's roomLeft arm: a storeBatch figure too small ends budget at step 5, unless the answer is unchanged.
+    const small = () => fakeStore((i, items, run) => ({ remaining: { objects: 5, bytes: 2 ** 50 }, chargeAtRemaining: { ...run.charge } })).fn;
+    const rb = await take(k, w3, await newTable(), { lastSealed: r0.sealedHash }, { poolStoreBatch: small() });
+    unchangedOver(rb, 3, false, '(b) ');
+    const rbc = await take(k, w3, await newTable(), {}, { poolStoreBatch: small() });
+    assert.equal(rbc.pool.end, 'budget', `(b) CONTROL: ${rbc.pool.end}: ${rbc.pool.because}`);
+    assert.equal(rbc.pool.because, snap.POOL_ROOM_WHY);
+    // (c) No bucket given or named: unchanged with a null prefix; without the lastSealed, weekly at step 4.
+    const noBucket = async () => ({ table: await newTable(), bucket: null, deadlineMs: Date.now() + 10 * 60 * 1000 });
+    const rc = await take(k, w3, null, { pool: await noBucket(), lastSealed: r0.sealedHash });
+    unchangedOver(rc, 3, false, '(c) ');
+    assert.equal(rc.pool.bucketPrefix, null);
+    const rcc = await take(k, w3, null, { pool: await noBucket() });
+    assert.equal(rcc.pool.end, 'weekly', `(c) CONTROL: ${rcc.pool.end}: ${rcc.pool.because}`);
+    assert.equal(rcc.pool.because, snap.NO_BUCKET_WHY);
+    // (d) Three names over a limit of two: weekly at step 3, whatever the lastSealed (round 6 N4); at three, unchanged.
+    const rd = await take(k, w3, await newTable(), { lastSealed: r0.sealedHash }, { maxPoolPerManifest: 2 });
+    assert.equal(r0.pool.poolCount, 3, '(d) premise: three distinct names');
+    assert.equal(rd.pool.end, 'weekly', `(d) ${rd.pool.end}: ${rd.pool.because}`);
+    assert.equal(rd.pool.because, snap.TOO_MANY_POOL_WHY);
+    const rdc = await take(k, w3, await newTable(), { lastSealed: r0.sealedHash }, { maxPoolPerManifest: 3 });
+    unchangedOver(rdc, 3, false, '(d) CONTROL ');
+  } finally { w.done(); w3.done(); }
+});
