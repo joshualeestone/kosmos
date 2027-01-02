@@ -928,3 +928,272 @@ test('S19 CONTROL: a weekly ending with no clock move falls back in the pool run
   const a = await boundaryArm({ ok: false, because: 'x', pool: { end: 'weekly', fallThrough: true, reason: 'failure' } });
   assert.equal(a.take.calls[1].input.ctx.period, OLD);
 });
+
+/* S7, S15, S16: the REAL takeSnapshot behind a wrapper (as C33's poolTaker), adding only the deps backuprun does not give.
+   The weekly fallback cannot be ok on the fake (its grant route reads body.pool), so a take without pool is a stub ok. */
+const SECRETS = ['a-known-secret-for-poolswitch-10544-Qz7'];
+function realTaker(over) {
+  const calls = [];
+  const fn = async (input, d) => {
+    const rec = { pool: Object.hasOwn(input, 'pool'), input: Object.assign({}, input), onDisk: bs.readState(input.ctx.org, input.ctx.member).state };
+    calls.push(rec);
+    if (!rec.pool) { rec.answer = (over && over.weekly) ? over.weekly(input) : WEEKLY_OK(); return rec.answer; }
+    const dd = Object.assign({}, d, { statClock: () => Date.now() + 10_000, sleep: async () => {} }, over && over.deps);
+    rec.answer = await snap.takeSnapshot(input, dd);
+    return rec.answer;
+  };
+  fn.calls = calls;
+  return fn;
+}
+function realTree(files) {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kbps-')));
+  const root = path.join(base, 'kosmos');
+  for (const [rel, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), b); }
+  return { root, roots: [{ name: 'kosmos', path: root }], done: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+const textOf = (n, tag = '') => Buffer.from(Array.from({ length: n }, (_, i) => `line ${i}${tag} of a text file, ${i % 97} words\n`).join(''));
+/* A deps.poolTable whose tables have compact wrapped (log, then the real one unless `instead` is given). */
+function compactSeam(instead) {
+  const log = [];
+  const wrap = (t, P) => {
+    const realCompact = t.compact.bind(t);
+    t.compact = (o) => { log.push({ sealed: slotOf(bs.readState(P.org, P.member).state, snap.periodOf(Date.now())) }); return instead ? instead(o) : realCompact(o); };
+    return t;
+  };
+  const mk = (P) => ({
+    startTable: async (...a) => wrap(await pt.startTable(...a), P),
+    loadTable: async (...a) => wrap(await pt.loadTable(...a), P),
+  });
+  return { log, mk };
+}
+async function pushBackAsked(P) {
+  const r = await bs.readStateAsync(P.org, P.member);
+  for (const x of r.state.periods) if (x.askedAt) x.askedAt -= PACE_MS;
+  await bs.writeStateAsync(P.org, P.member, r.state);
+  const back = await readBack(P);
+  for (const x of back.periods) if (x.askedAt) assert.ok(Date.now() - x.askedAt >= PACE_MS, 'premise: askedAt moved back');
+}
+const tableLines = (P) => fs.readFileSync(pt.fileFor(P.org, P.member), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+async function completePair(b, tree, o) {
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  const c = fake.coordinator(b, Object.assign({ owner: `${P.org}/${P.member}`, epoch: 1 }, o && o.relay));
+  const cs = compactSeam(o && o.compactInstead);
+  const take = realTaker(o && o.taker);
+  const flags = [];
+  const d = () => Object.assign({ now: Date.now, macRequest: c.macRequest, takeSnapshot: take, poolTable: cs.mk(P), poolRunFlags: (f) => flags.push(f) }, o && o.deps);
+  const r = await run.runBackup({ roots: tree.roots }, Object.assign({ deviceKey: () => DEV, ensureMemberKey: ensure(P), pool: true, poolRun: true }, d()));
+  return { P, c, cs, take, r, d, flags };
+}
+test('S7 complete, then unchanged, end to end over the fake relay', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const b = await fake.bucket();
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const w = realTree({ 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') });
+      try {
+        const p0 = snap.periodOf(Date.now());
+        const x = await completePair(b, w);
+        assert.equal(x.r.ok, true, JSON.stringify(x.r));
+        assert.ok(x.c.routes().includes(up.MANIFEST_POOL_ROUTE), 'premise: run 1 reached complete');
+        assert.equal(x.take.calls.length, 1);
+        assert.equal(x.take.calls[0].answer.pool.end, 'complete', x.take.calls[0].answer.pool.because);
+        assert.equal('pool' in x.r, false, 'the caller sees no pool');
+        let st = await readBack(x.P);
+        assert.equal(slotOf(st, p0).sealed, x.take.calls[0].answer.sealedHash);
+        let lines = tableLines(x.P);
+        assert.ok(lines.some((l) => l.t === 'm') && lines.some((l) => l.t === 's'), 'the table holds m and s lines');
+        assert.equal(x.cs.log.length, 1);
+        assert.notEqual(x.cs.log[0].sealed && x.cs.log[0].sealed.sealed, x.take.calls[0].answer.sealedHash, 'compaction ran before the state write');
+        // between the runs: askedAt back, and A touched with its content unchanged
+        await pushBackAsked(x.P);
+        const A = path.join(w.root, 'a/A.txt');
+        const h0 = crypto.createHash('sha256').update(fs.readFileSync(A)).digest('hex');
+        const m1 = fs.lstatSync(A).mtimeMs;
+        fs.utimesSync(A, new Date(), new Date(m1 - 60_000));
+        const mtimeNs = fs.lstatSync(A, { bigint: true }).mtimeNs.toString();
+        assert.equal(crypto.createHash('sha256').update(fs.readFileSync(A)).digest('hex'), h0, 'premise: A\'s content unchanged');
+        const sA1 = lines.find((l) => l.t === 's' && l.path.endsWith('A.txt'));
+        assert.notEqual(sA1.mtimeNs, mtimeNs, 'premise: run 1\'s line for A has another mtime');
+        const seen0 = b.seen.length, calls0 = x.c.calls.length;
+        const take2 = realTaker();
+        x.cs.log.length = 0;
+        const r2 = await run.runBackup({ roots: w.roots }, Object.assign({ deviceKey: () => DEV, ensureMemberKey: ensure(x.P), pool: true, poolRun: true }, x.d(), { takeSnapshot: take2 }));
+        assert.equal(r2.ok, true, JSON.stringify(r2));
+        assert.equal(r2.unchanged, true, 'run 2 unchanged');
+        assert.equal(take2.calls.length, 1);
+        assert.ok(x.c.calls.slice(calls0).some(([r]) => r === up.EXTEND_ROUTE), 'premise: run 2 probed');
+        assert.equal(x.c.calls.slice(calls0).filter(([r]) => r === up.MANIFEST_ROUTE).length, 0, 'zero manifest grant requests');
+        assert.equal(b.seen.slice(seen0).filter(([k]) => k === 'PUT').length, 0, 'run 2 uploads nothing');
+        assert.equal(x.cs.log.length, 1, 'compaction at unchanged');
+        lines = tableLines(x.P);
+        assert.equal(lines.find((l) => l.t === 's' && l.path.endsWith('A.txt')).mtimeNs, mtimeNs, 'A\'s line has the touched mtime');
+        st = await readBack(x.P);
+        assert.equal(reasonOf(st, snap.periodOf(Date.now())), null, 'no reason: the period stays in pool mode');
+        if (snap.periodOf(Date.now()) === p0) break;
+      } finally { w.done(); }
+    }
+  } finally { await b.close(); }
+});
+
+test('S15 a go-false gate is choice: the real take and the real gate, with the probe\'s remaining too small', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const b = await fake.bucket();
+  const w = realTree({ 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') });
+  try {
+    const gateCalls = { n: 0 };
+    const x = await completePair(b, w, { relay: { extendRemaining: { objects: 1, bytes: 1 } },
+      deps: { poolGateFor: (o) => { gateCalls.n += 1; return ps.gateFor(o); } } });
+    const label = snap.periodOf(Date.now());
+    assert.equal(gateCalls.n, 1, 'premise: the gate closure was made once');
+    assert.equal(x.take.calls.length, 2, 'premise: the pool take, then the stub fallback');
+    assert.equal(x.take.calls[0].answer.pool.end, 'choice', `premise: the real snapshot's choice ending (${x.take.calls[0].answer.pool.because})`);
+    assert.equal(x.take.calls[1].pool, false);
+    const st = await readBack(x.P);
+    assert.equal(reasonOf(st, label), 'choice');
+    assert.equal(markOf(st.pool, label).weeklyByChoice, true, 'the fallback\'s ok sets weeklyByChoice');
+  } finally { w.done(); await b.close(); }
+});
+test('S15 failure arm: a period marked failure takes only a weekly ok, and weeklyByChoice is not set', async () => {
+  const P = newPair();
+  const mk = { period: LABEL, weekly: 'failure', weeklyByChoice: null, poolListsUsedUp: null, fillDone: null };
+  await seed(P, { block: blockFor({ marks: [mk] }) });
+  const relay = relayStub();
+  const take = stubTake();
+  await runWith(P, { macRequest: relay.macRequest, takeSnapshot: take });
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false, 'premise: the one take had no pool');
+  assert.equal(take.calls[0].answer.ok, true, 'premise: the stub answered ok');
+  assert.equal(markOf((await readBack(P)).pool, LABEL).weeklyByChoice, null);
+});
+test('S15 unchanged arm: a choice period, a weekly unchanged answer, weeklyByChoice set and accessFaultSince kept', async () => {
+  const P = newPair();
+  const mk = { period: LABEL, weekly: 'choice', weeklyByChoice: null, poolListsUsedUp: null, fillDone: null };
+  await seed(P, { block: blockFor({ marks: [mk], accessFaultSince: NOW - 1000 }), periods: sealedSeed() });
+  const relay = relayStub();
+  const take = stubTake(undefined, { ok: true, unchanged: true, sealedHash: SEED_SEALED, files: 1, added: new Map(), bucket: null, manifestAsks: 0 });
+  const r = await runWith(P, { macRequest: relay.macRequest, takeSnapshot: take });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false, 'premise: one take, no pool');
+  assert.equal(relay.calls.length, 0, 'premise: no probe, no grant');
+  const st = await readBack(P);
+  assert.equal(markOf(st.pool, LABEL).weeklyByChoice, true);
+  assert.equal(st.pool.accessFaultSince, NOW - 1000);
+});
+
+/* S16: the caller's answer, and personalbackup's note through runJob (its harness as personalbackup-7404's). */
+const pb = require('./personalbackup');
+const cp = require('./computerprint');
+const oe = require('./orgenroll');
+const PB_UUID = '0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9';
+const PB_DUMP = '+-o Mac  <class IOPlatformExpertDevice, id 0x1, registered>\n    {\n      "IOPlatformUUID" = "' + PB_UUID + '"\n    }\n';
+const PB_ORG = { id: 'porg_1', name: 'Personal backup', slug: 'pb-x', kind: 'personal' };
+const PB_WORDS = { reports: [], backsUp: ['your project folders'], readers: ['you, on your own computers'], never: ['keys and passwords'] };
+const PB_HASH = 'ab'.repeat(32), PB_SALT = 'cd'.repeat(16);
+function pbRemote() {
+  let world = null;
+  return { macRequest: async (m, route, body) => {
+    if (route === pb.ROUTE) return { ok: true, data: { org: PB_ORG, role: 'member', consent: PB_WORDS, consentHash: PB_HASH, computerSalt: PB_SALT } };
+    if (route === oe.ROUTES.enroll) { world = body.world; return { ok: true, data: { ok: true, org: PB_ORG, role: 'member', printPinned: true, enrolled: { computer: 'c1', world, thisComputer: true } } }; }
+    if (route === oe.ROUTES.status) return { ok: true, data: { member: true, org: PB_ORG, role: 'member', computerSalt: PB_SALT, enrolled: world ? { computer: 'c1', world, thisComputer: true } : null } };
+    return { ok: false, because: 'unexpected route ' + route };
+  } };
+}
+async function noteFor(answer) {
+  pb._TICKETS.clear();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolswitch-pb-'));
+  cp._testRunner(() => PB_DUMP, { platform: 'darwin' });
+  try {
+    const remote = pbRemote();
+    const p = await pb.preview({ root, remote });
+    assert.equal(p.ok, true, JSON.stringify(p));
+    const on = await pb.switchOn(p.ticket, true, { root, remote, personalbackupkey: { setUpPersonalKey: async () => ({ ok: true, code: 'TEST-CODE', epoch: 1 }) } });
+    assert.equal(on.ok, true, JSON.stringify(on));
+    await pb.runJob({ roots: [] }, { root, remote, offer: () => ({ shown: true }), personalbackupkey: { hasPendingCode: () => false }, runBackup: async () => answer });
+    return JSON.parse(fs.readFileSync(path.join(root, 'personal-job.json'), 'utf8'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); cp._testRunner(); }
+}
+test('S16 the caller\'s answer has no pool, and runJob writes the same note as for a weekly ok of the same tree', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const b = await fake.bucket();
+  const w = realTree({ 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') });
+  try {
+    const x = await completePair(b, w);
+    assert.equal(x.take.calls[0].answer.pool.end, 'complete', 'premise: run 1 reached complete');
+    assert.equal('pool' in x.r, false, 'the answer has no pool');
+    // The weekly ok of the same tree: nothing is skipped in it, as the walk found (both files listed).
+    const weekly = { ok: true, manifestKey: 'w1', files: 2, skipped: 0, skippedList: [] };
+    const [a, c] = [await noteFor(x.r), await noteFor(weekly)];
+    assert.ok(c.skippedFiles, 'premise: the weekly note has skippedFiles');
+    for (const n of [a, c]) { delete n.lastTry; delete n.lastOk; delete n.world; }   // a time and a per-enrollment id
+    assert.equal(typeof (await noteFor(x.r)).lastOk, 'string', 'lastOk set');
+    assert.deepEqual(a, c);
+    assert.equal(a.stopped, undefined);
+  } finally { w.done(); await b.close(); }
+});
+
+/* S21: the pool run's table, answer and gate pair released before the fallback, in a child with --expose-gc. */
+function s21Child(mode) {
+  return `(async () => {
+    process.env.AGENT_WORKFORCE_DATA = ${JSON.stringify(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-poolswitch-s21-')))};
+    const crypto = require('node:crypto');
+    const E = ${JSON.stringify(__dirname)};
+    const bs = require(E + '/backupstate'), snap = require(E + '/backupsnapshot'), pt = require(E + '/backuppooltable');
+    const ps = require(E + '/backuppoolswitch'), run = require(E + '/backuprun'), { hpkeKeyPair } = require(E + '/hpke');
+    const MODE = ${JSON.stringify(mode)};
+    const PK = hpkeKeyPair().pk, MKID = snap.memberKeyIdOf(PK);
+    const P = { org: 's21', member: 'acct1' };
+    const block = bs.forEpoch({}, '1', { memberKeyId: MKID });
+    const t0 = await pt.startTable(P.org, P.member, block);
+    await t0.addSeal('a1'.repeat(32), { md5: 'ab'.repeat(16), size: 100, period: snap.periodOf(Date.now()) });
+    block.tableKeyId = require(E + '/backupkeys').namingKeyId(block.namingKey);
+    await bs.writeStateAsync(P.org, P.member, { job: {}, periods: [], pool: block });
+    const flags = { table: false, gate: false, calls: [] };
+    let strong = null;
+    const refs = {};
+    const poolTable = { loadTable: async (...a) => { const t = await pt.loadTable(...a); refs.table = new WeakRef(t); if (MODE === 'holdTable') strong = t; return t; } };
+    const poolGateFor = (o) => { const g = ps.gateFor(o); refs.poolGate = new WeakRef(g.poolGate); refs.poolRegate = new WeakRef(g.poolRegate); if (MODE === 'holdRegate') strong = g.poolRegate; return g; };
+    const files = Object.freeze(Array.from({ length: 10000 }, (_, i) => Object.freeze({ path: 'f/' + i + '.txt', size: 5000 + i, dev: '1', ino: String(i + 1), mtimeNs: '1', ctimeNs: '1' })));
+    const rows = Object.freeze(files.map((f) => Object.freeze({ path: f.path, predicted: false, skipped: false, chunks: null, sealedBytes: null, names: null, allProved: false, shortNames: [] })));
+    const view = Object.freeze({ files, predictions: rows, skipped: Object.freeze([]), skippedExtra: 0, maxFile: 64 * 1024 * 1024, keyLen: 60, extendNames: Object.freeze([]) });
+    const out = {};
+    const take = async (input, d) => {
+      const pool = Object.hasOwn(input, 'pool');
+      flags.calls.push(pool);
+      if (pool) {
+        flags.table = !!(refs.table && input.pool.table === refs.table.deref());
+        const g = d.poolGate(view);
+        flags.gate = !!(g && typeof g.go === 'boolean');
+        refs.deps = new WeakRef(d);
+        const entries = Array.from({ length: 10000 }, (_, i) => ({ path: 'f/' + i + '.txt', size: 1, mtimeNs: '1', ctimeNs: '1', ino: String(i), scanKey: 'c'.repeat(64) }));
+        refs.statEntries = new WeakRef(entries);
+        return snap.poolAnswer({ ok: false, because: 'weekly', statEntries: entries, pool: { end: 'weekly', fallThrough: true, reason: 'failure' } }, { bucketPrefix: null, charge: { objects: 0, bytes: 0 }, demotedNames: new Set(), past: true }, false);
+      }
+      const turn = () => new Promise((r) => setImmediate(r));
+      await turn(); global.gc(); await turn(); global.gc(); await turn();
+      for (const k of ['table', 'statEntries', 'poolGate', 'poolRegate', 'deps']) out[k] = refs[k] ? refs[k].deref() !== undefined : 'none';
+      return { ok: true, manifestKey: 'm', files: 1, added: new Map(), bucket: null };
+    };
+    await run.runBackup({ roots: [] }, { now: Date.now, deviceKey: () => ({ ok: true, privateKey: crypto.generateKeyPairSync('ed25519').privateKey }),
+      ensureMemberKey: async () => ({ ok: true, epoch: 1, publicKey: PK, ...P }), pool: true, poolRun: true, takeSnapshot: take, poolTable, poolGateFor,
+      poolProbe: async () => ({ admit: true, period: snap.periodOf(Date.now()), remaining: { objects: 1e9, bytes: 2 ** 50 } }) });
+    console.log(JSON.stringify({ flags, held: out, strong: strong !== null }));
+  })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack) })); });`;
+}
+const s21 = (mode) => {
+  const out = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '-e', s21Child(mode)], { encoding: 'utf8', timeout: 120000 }).trim().split('\n').pop());
+  assert.equal(out.error, undefined, out.error);
+  assert.equal(out.flags.table, true, 'premise: the pool take received the wrapped table');
+  assert.equal(out.flags.gate, true, 'premise: its deps.poolGate answered { go }');
+  assert.deepEqual(out.flags.calls, [true, false], 'premise: the pool take, then the fallback without pool');
+  return out;
+};
+test('S21 the table, statEntries, the gate pair and the take deps are released before the fallback', () => {
+  const out = s21('plain');
+  assert.deepEqual(out.held, { table: false, statEntries: false, poolGate: false, poolRegate: false, deps: false });
+});
+test('S21 CONTROLS: a held table and a held poolRegate are seen held', () => {
+  let out = s21('holdTable');
+  assert.equal(out.strong, true); assert.equal(out.held.table, true, 'a held table derefs');
+  out = s21('holdRegate');
+  assert.equal(out.strong, true); assert.equal(out.held.poolRegate, true, 'a held closure derefs');
+});
