@@ -882,7 +882,7 @@ function upperBound(f, maxFile) {
  *     and every key but POOL_TOP_KEYS sits under pool, with three exceptions: a pre-check the weekly run would refuse the
  *     same way (the index, the listing, the size checks) keeps its own sentence and flags at the top, with end
  *     precheck, fallThrough false and reason null; the complete answer (the manifest phase, below) keeps a weekly
- *     stored answer's keys at the top, with end complete; and the unchanged answer (the manifest phase, below), which
+ *     stored answer's keys at the top, with end complete; and the unchanged answer (the manifest phase, below)
  *     keeps the weekly unchanged answer's keys at the top, with end unchanged.
  *   The deadline: the prediction ends predict past it, the gate is raced against what is left of it (end deadline),
  *     and the gate's answer is refused if the clock is past it when it arrives (end deadline).
