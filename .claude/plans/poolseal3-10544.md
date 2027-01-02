@@ -1,0 +1,11 @@
+# poolseal3-10544: slice c3a3 of plan poolseal-10544 (kosmos#10544)
+
+This branch builds one slice of a plan that lives in its own file: `.claude/plans/poolseal-10544.md`, converged at its
+review round 17. Its "c3a3, the memory measurement (measurement only)" part lists this slice's sections, files and
+checks: section 8's tests-only `deps.memoryAt` seams (after-stringify, after-post, upload-before-ask, after-batches,
+after-manifest-names), the engine checks M2a and M2b, and M2, the recorded measurement, whose harness lives in the
+session scratch folder, not in the repo. c3a1 (the pool list module) merged as #12132; c3a2 (the manifest phase) is
+#12134. c3a3 gates nothing in c3a; its figures feed slice d's memory gate (section 8).
+
+This file exists because the PR gate looks for a plan named after the branch. The plan itself is not copied here, so it
+cannot drift from the one file the slices are built from.
