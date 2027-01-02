@@ -6,7 +6,8 @@ cited. Written 2027-01-02 (05:28 CST). Review round 1 folded 2027-01-02 (05:44 C
 folded 2027-01-02 (05:58 CST): section 12. Review round 3 folded 2027-01-02 (06:08 CST): section 13. Review round 4
 folded 2027-01-02 (06:23 CST): section 14. Review round 5 folded 2027-01-02 (06:31 CST): section 15. Review round 6
 folded 2027-01-02 (06:45 CST): section 16. Review round 7 folded 2027-01-02 (06:52 CST): section 17. Review round 8
-folded 2027-01-02 (07:05 CST): section 18. Review round 9 folded 2027-01-02 (07:10 CST): section 19.
+folded 2027-01-02 (07:05 CST): section 18. Review round 9 folded 2027-01-02 (07:10 CST): section 19. Review round
+10 folded 2027-01-02 (07:20 CST): section 20.
 
 ## 0. The call in one paragraph
 
@@ -15,7 +16,8 @@ run into backuprun behind the existing switch and behind a CLOSED MEMORY GATE in
 production Mac still runs exactly today's path, while tests reach the whole pool path through a seam. d1 owns the
 probe, the run mark, parent 2c, the table readings and load at 2d, the gate and re-gate arithmetic, `input.pool`, the
 state write of every pool ending, the compaction before it, and the weekly fall-through in the same tick. The memory
-gate FAILS today (part (i) at 1,601.8 MiB, part (ii) not established and estimated at 1,096.9 to 1,370.4 MiB while
+gate FAILS today (part (i) at 1,601.8 MiB by c2c, and at 1,344.0 MiB on M2's first run, the empty-table state a
+capped 2d can reach, section 6; part (ii) not established and estimated at 1,096.9 to 1,370.4 MiB while
 the manifest PUT is in flight), so d1 does not meet it and does not pretend to: the slice that measures and meets
 it is d4, and only d4 may open the gate.
 
@@ -24,14 +26,36 @@ it is d4, and only d4 may open the gate.
 | slice | what | why apart |
 |---|---|---|
 | **d1** (this plan) | the pool run and its weekly fall-through in backuprun, section 2a to 2e, every ending's state write, compaction at a successful end, the answer the caller sees; pool mode reachable only through a test seam (memory gate closed) | the one coherent unit that can be tested end to end through backuprun with the real takeSnapshot |
-| d2 | the stat cache writes of WEEKLY runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190: advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught), INCLUDING THE TABLE COMPACTION AFTER EACH WEEKLY RECORD, a fall-through's weekly take included: it is what bounds the table's journal between successful pool runs (D12); A WEEKLY RUN SKIPS ITS TABLE STEP WHILE `rotationOwed` IS SET (review 8 W1: the table is owed a rotation, so a weekly load of it only repeats a load the next 2d replaces; the parent's weekly skip list, poolup :185-187, names missing, header mismatch and UNKNOWN, and d2 adds `rotationOwed` to it); THE BYTE CAP ON THE WEEKLY LOAD (review 9 W2): every weekly table load passes
-`maxBytes: POOL_TABLE_LOAD_MAX`, d1's export (4.4), and on `toolarge` the weekly run skips its table step and writes
-nothing for it (a weekly run never rotates, poolup :185-187; the next 2d's own capped load throws `toolarge` and owes
-the rotation, 4.4); d2's check: a wrapped loadTable on the weekly path logs `opts.maxBytes === POOL_TABLE_LOAD_MAX`,
-and a capped arm over a real file (`deps.poolTableLoadMax` one byte under it) skips the table step with the backup
-recorded and the table file's bytes unchanged; mutant: the weekly load made without the cap (both arms red); stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest COUNTER's undercount under replays (poolseal :302-305, section 12 W2) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
+| d2 | the stat cache writes of WEEKLY runs with the switch on, with the table compaction after each weekly record, the weekly load's byte cap and the rest of the requirements listed under this table (D2R1 to D2R6) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
 | d3 | the fill pass (parent 2f, :307-334): the second probe, the fill-done mark, the residual test, a fill budget from `allowance`; parseExtend gains `allowance` (backupupload.js:789-790 parses only `remaining`); storedMatches' excuse (engine.reachable.test.js:28) resolved | needs d2's weekly entries to ever start (parent :160-162), and a relay field no Mac code reads yet |
 | d4 | the memory gate (section 6 below): part (i) and part (ii) measured as the gate defines them, the work that brings both under 1 GiB, and the one-line change that opens the gate | the only slice allowed to turn pool mode on; its figures are its evidence |
+
+THE d2 ROW IN FULL (moved under the table in review 10 N4, so the table renders; "section 1's d2 row" elsewhere in
+this plan means this list). Each is a requirement on d2's plan:
+- D2R1. The stat cache writes of weekly runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190:
+  advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught).
+- D2R2. THE TABLE COMPACTION AFTER EACH WEEKLY RECORD, a fall-through's weekly take included: it is what bounds the
+  table's journal between successful pool runs (D12).
+- D2R3. A WEEKLY RUN SKIPS ITS TABLE STEP WHILE `rotationOwed` IS SET (review 8 W1: the table is owed a rotation, so a
+  weekly load of it only repeats a load the next 2d replaces; the parent's weekly skip list, poolup :185-187, names
+  missing, header mismatch and UNKNOWN, and d2 adds `rotationOwed` to it).
+- D2R4. THE BYTE CAP ON THE WEEKLY LOAD (review 9 W2): every weekly table load passes `maxBytes: POOL_TABLE_LOAD_MAX`,
+  d1's export (4.4), and on `toolarge` the weekly run skips its table step and writes nothing for it (a weekly run
+  never rotates, poolup :185-187; the next 2d's own capped load throws `toolarge` and owes the rotation, 4.4). d2's
+  check: a wrapped loadTable on the weekly path logs `opts.maxBytes === POOL_TABLE_LOAD_MAX`, and a capped arm over a
+  real file (`deps.poolTableLoadMax` one byte under it) skips the table step with the backup recorded and the table
+  file's bytes unchanged; mutant: the weekly load made without the cap (both arms red).
+- D2R5. A WEEKLY RUN NEVER CREATES A TABLE FILE, AND SKIPS A MISSING ONE (review 10 W4). The weekly table step is gated
+  by the switch, not the memory gate (the parent's stat cache runs on "EVERY completed run with the switch on, weekly
+  runs included", poolup :152), so after d2 a real Mac with `KOSMOS_BACKUP_POOL=1` and the gate closed runs it. It
+  stays harmless only because no table file can exist there: only 2d's startTable makes one (4.4 step 3), and 2d never
+  runs with the gate closed. So the weekly step never calls startTable and never writes a table file, and a missing
+  table skips the step (poolup :185-187), and d2 keeps both. d2's check: switch on (`deps.pool: true`), no
+  `deps.poolRun`, no table file: after a weekly run that completes, no table file exists and a wrapped loadTable and
+  startTable (through `deps.poolTable`) were never called, and the backup is recorded; mutant: the weekly step starting
+  a table on a missing file (red: a file appears).
+- D2R6. Stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest
+  COUNTER's undercount under replays (poolseal :302-305, section 12 W2).
 
 Order: d1, then d2 and d3 in either order, then d4 last: d4 is the slice that opens the gate, and opening it before d2
 and d3 would run pool mode on a Mac that never fills (parent :160-162: without weekly entries the fill never starts,
@@ -138,8 +162,8 @@ for one read or one string, fails with 'toolarge' (the 2d caller sets rotationOw
 is not in SCAN_RULES_MODULES (sourcehash.js:18), so the source hash does not move for it. THE EXISTING TABLE TESTS STAY
 GREEN, and why: every caller today passes no `maxBytes` (the production callers are d1's 2d and d2's weekly load; every test call,
 backuppooltable-10544.test.js, backuppoolcap-10544.test.js, backuppoolextend-10544.test.js,
-backuppoollist-10544.test.js, backuppooltable-peek-10544.test.js (:86) and backuppooltable-set-aside-10544.test.js
-(:78, :92, :105), passes none or only `{ deadlineMs, now }`), and an absent or non-finite `maxBytes` reads
+backuppoollist-10544.test.js, backuppooltable-peek-10544.test.js (:86), backuppooltable-set-aside-10544.test.js
+(:78, :92, :105) and backupsnapshot-poolmode2-10544.test.js (:1422; review 10 N3), passes none or only `{ deadlineMs, now }`), and an absent or non-finite `maxBytes` reads
 as Infinity, exactly as an absent `deadlineMs` does (:774), so the size test is never true on their paths. The one
 other change, `toolarge` added to the codes the catch at :786 re-throws as they are, changes no existing path: before
 d1 nothing inside that try throws a coded `toolarge` (ERR_FS_FILE_TOO_LARGE is converted by the next line, :787, in
@@ -156,8 +180,8 @@ Who calls what (review 1 N2): backuprun makes every STATE write, and the module 
 - `deps.poolProbe` and `deps.poolConsumeLeftover`, defaulting to the module's `probe` and `consumeLeftover`
   (review 2 W6, N6). backuprun reads them from `deps` at the call, never a module export destructured at require time,
   so S12 can make each throw from outside askSigned's own catch.
-- All four are documented in backuprun's deps list (backuprun.js:43-44), beside `pool` and `poolRun`. No production caller
-  passes any of the six (review 4 N2).
+- All four are documented in backuprun's deps list (backuprun.js:43-44), beside `pool`, `poolRun` and
+  `poolTableLoadMax` (4.4). No production caller passes any of the seven (review 4 N2; the seventh, review 8 W1).
 
 ### 4.1 Where it sits in snapshotStep
 
@@ -176,7 +200,9 @@ The pool run answers one of three things to snapshotStep (review 4 N1):
   (2d's run mark, then the rotation or the failure mark that clears it; or three on ADOPT with a failed load: the run
   mark, `tableKeyId`, then the failure mark; review 3 N2). Whenever it made one or more, snapshotStep RE-READS before today's take (4.9,
   "Re-reading after any pool write"), so today's take never runs on a `p`, `cur` or block taken before them. The count
-  is of writes ATTEMPTED: a re-read after a write that failed reads the unchanged `ref.state` and costs nothing.
+  is of writes ATTEMPTED: a re-read after a write that failed reads `ref.state` as the failed-write rule below left it
+  (unchanged for the class that does not clear the run mark, the intended state for the class that does; review 10
+  N1) and costs nothing.
 
 WHAT `ref.state` HOLDS AFTER A POOL WRITE THAT FAILS (review 4 W4; the writes named corrected in review 5 W1 and
 review 6 W1). Every later write of the run is built from `ref.state`, so a failed pool write must not leave in memory
@@ -220,7 +246,8 @@ file as it was. Today's :218-229 set `ref.state` BEFORE the write; the pool writ
   against these writes: it never relied on :309, and its one claim about the later writes, that none can put back a
   state the disk refused, holds for each of the six, since every one is built from `ref.state`.
 The precheck, complete and unchanged endings make no pool write of their own: the bookkeeping (4.9) sets their block
-and period record in `ref.state`, and the final write at :158 puts them on disk, as today's take's are. When that
+(a precheck's `weekly: 'failure'` mark included, 4.7, D10) and period record in `ref.state`, and the final write at
+:158 puts them on disk, as today's take's are. When that
 final write FAILS (review 6 N4), step 1's run mark is still on disk (written at 2d, and carried again by the pool
 take's own `beforeManifest` on a complete run). The next run consumes it and marks a COMPLETED period `failure`; the
 rest of that period runs weekly (4.2 refuses a marked period) and seals one redundant weekly manifest (the
@@ -329,7 +356,10 @@ walk. Without a cap, `toolarge` comes only from ERR_FS_FILE_TOO_LARGE (:787, pas
 2 GiB) or V8's string limit (:798, about 512 MiB on a 64-bit build), so every 2d load on the way there is a peak no
 gate measured. So:
 - loadTable gains `opts.maxBytes`, a positive safe integer; absent or anything else reads as Infinity. It is checked
-  against `st.size` from the lstat loadTable already makes (:781), BEFORE the readFile at :784, and a file over it
+  against `st.size` from the lstat loadTable already makes (:781), BEFORE the readFile at :784, COMPARED AS
+  `Number(st.size) > maxBytes` (review 10 N5: that lstat is `{ bigint: true }`, so `st.size` is a BigInt, and
+  `st.size > BigInt(maxBytes)` would throw a RangeError on Infinity inside the try, read as `io` on every uncapped
+  load; `Number()` of a table's size is exact far past any cap), and a file over it
   throws `coded('toolarge', 'the name table is past its load cap')`. The throw sits inside the try at :779-789, so
   `toolarge` is added to the codes the catch at :786 re-throws as they are (else it would read as `io`). After the
   read, `buf.length` is checked against the same cap too, so the cap bounds what was READ, not only what lstat saw:
@@ -342,12 +372,24 @@ gate measured. So:
   (backuprun.js:43-44) and passed by no production caller, replaces it at every backuprun load (S11's cap arm; d2's
   weekly arm). Each place the cap applies has its own check: the MATCH load (S11's cap arm and production arm), the
   ADOPT load (S11's ADOPT production arm), the weekly load (d2's arm, section 1), and loadTable itself (S20).
+- THE CAP FAILS CLOSED AT backuprun, AND OPEN ONLY INSIDE loadTable (review 10 W3). loadTable reads a bad `maxBytes`
+  as Infinity, on purpose, so its own callers are unchanged; so backuprun must never hand it one. backuprun resolves
+  the cap once per load, `deps.poolTableLoadMax` when it is present (not undefined), else `POOL_TABLE_LOAD_MAX`, and
+  when that value is not a positive safe integer it THROWS, uncoded, inside the load's own catch, before loadTable is
+  called: the load is then handled as `io` (4.4 step 3: `weekly: 'failure'`, no rotationOwed, the run mark cleared in
+  one write), so nothing is read and the backup runs weekly. Never a fall back to the constant for a bad seam value (a
+  test that set a bad seam would then pass on the constant without knowing it). The constant itself is asserted in
+  backuppoolswitch-10544.test.js to be a positive safe integer, so an edit in d4 that makes it a string, a fraction or
+  a unit typo is red before it ships, and the run-time throw is the second guard. Checks: S11's bad-cap arms and the
+  module assertion (section 7).
 - D1'S FIGURE: 256 MiB (268,435,456), A PLACEHOLDER (review 9 W1, section 19). Half V8's string limit, so the cap,
   not the string step, is what fires on every 64-bit build; a load at it peaks at no less than about 615 to 665 MiB
   (the measured 2.4 to 2.6 times, a floor). IT IS KNOWN TO BE BELOW A FRESHLY COMPACTED TABLE AT THE j3 TREE (269
   MiB, measured), so on a j3 Mac every 2d after a complete run would end `toolarge` and rotate, and the 28-day breaker
   would turn the pool off; at j1 (226 MiB) it leaves about 30 MiB, under one period's growth. It must not survive d4.
-  The gate is closed in d1, so the figure acts on no real Mac; it is kept because its failure, if the gate were
+  The figure acts on no real Mac before d4, for two reasons that must both hold (review 10 W4): the gate closes 2d
+  (section 3), and only 2d makes a table file (4.4 step 3), so the weekly load d2 adds, which the switch alone
+  reaches, finds no table to load and skips (D2R5, section 1). It is kept because its failure, if the gate were
   opened by mistake, is the safe one (pool runs lost, never a backup and never a board crash), where a larger figure
   would put a larger load peak in the board process.
 - D4 SETS THE REAL FIGURE (section 6 step 2), between two bounds, which on today's loadTable have CROSSED at j3 by
@@ -486,7 +528,7 @@ with the answer's withRun (backupstate.js:537-572) in the SAME state write, so a
 |---|---|---|---|
 | complete | accessFaultSince null (a clean pool run); the bucket rule below | sealed = the pool hash (:570) | compaction first (4.8); the tick's answer |
 | unchanged | accessFaultSince null; the bucket rule below (a null bucketPrefix changes nothing, poolunch :345-358) | sealed kept (:570) | compaction first; the tick's answer |
-| precheck | nothing else (no weekly mark: the weekly run would refuse the same way, poolmode D2) | as today (staleIndex drops the index, :542) | the tick's answer, no second listing |
+| precheck | the label `weekly: 'failure'`, UNLESS the answer carries top-level `staleIndex: true`, which records no mark (D10, revised in review 10 W1) | as today (staleIndex drops the index, :542) | the tick's answer, no second listing |
 | choice | the label `weekly: 'choice'` | as today | fall through |
 | access | label `weekly: 'failure'`; accessFaultSince = now when null; when it is set and its period (periodOf(accessFaultSince)) is EARLIER than the label, poolOffUntil = now + 7 days (parent :358-360) | as today | fall through |
 | breaker | failure; poolOffUntil = now + 7 days (parent :221-223) | as today | fall through |
@@ -706,9 +748,17 @@ scratch folder, never the repo):
    - Part (i): backuprun cannot reach it. 500,000 x 3 passes MAX_POOL_PER_MANIFEST and never completes (poolup :447),
      and at the real budget it ends `precheck` before the walk (poolseal-c3a3-m2.md, "Reached-where", row (c)), while
      snapshotDeps forwards no maxManifestJson (backuprun.js:192-197). So part (i) is a harness over takeSnapshot with
-     the budget raised, as M2's (c) was: a primed run writes the table to disk and compacts it, and the measured run's
-     table is read back with the real loadTable, so the load is from disk. The figure is labelled "past the real
-     budget", as M2 labelled its own.
+     the budget raised, as M2's (c) was, labelled "past the real budget" as M2 labelled its own. IT IS MEASURED AT THE
+     TWO TABLE STATES A CAPPED 2d CAN HAND THE WALK (review 10 W2), because every production 2d load is capped (4.4),
+     so a table past `POOL_TABLE_LOAD_MAX` never reaches a walk: it throws `toolarge` and rotates. The two:
+     (1) AN EMPTY TABLE, as FRESH or MOVED (after a rotation) starts it; and (2) A TABLE LOADED FROM DISK AT EXACTLY
+     THE CHOSEN `POOL_TABLE_LOAD_MAX`, through the real loadTable given that cap, built for the same tree (a primed
+     run over as much of the tree as fits, compacted, with fall-through `p` lines appended to reach the size, as the
+     cap bullet below builds its file). Part (i) is the higher of the two walk-ends. A larger table, the compacted
+     500,000 x 3 table included (about 796 MiB, reasoned below), is unreachable at the walk, so it is not measured.
+     c2c's 1,601.8 MiB rests on a table primed in memory that the capped 2d cannot produce, so d4 does not re-measure
+     that state; M2's raised (c) at 1,344.0 MiB is a first run with nothing predicted, state (1)'s nearest measured
+     figure, and already over 1 GiB.
    - THE CAP (review 8 W1; 4.4, "The byte cap"): d4 sets `POOL_TABLE_LOAD_MAX`'s figure and measures it as part of the
      gate. On part (ii)'s trees, a table file of exactly `POOL_TABLE_LOAD_MAX` bytes (a compacted table with
      fall-through `p` lines appended, as the journal grows in use) is loaded at 2d through backuprun, and the run is
@@ -728,10 +778,11 @@ scratch folder, never the repo):
        compacted load, is what part (ii) must measure, and d4 measures the load at the cap as above.
      - Part (i): the compacted table grows with the names; scaled from j3 (269 MiB for 507,000 names), 500,000 x 3 is
        about 796 MiB, PAST V8's string limit (about 512 MiB), so today's loadTable cannot load it at all (`toolarge`
-       at :798, whatever the cap), and its retained table, scaled the same way, would be about 830 MiB alone. The
-       part (i) method above ("read back with the real loadTable") cannot run at 500,000 x 3 on today's format. So a
-       streamed parse or a smaller line format is the likely d4 work for both parts (and for the cap's window, 4.4),
-       or part (i) is met by the file-count ceiling below.
+       at :798, whatever the cap), and its retained table, scaled the same way, would be about 830 MiB alone. That
+       state is never handed to a walk (the cap refuses it before the walk), so the part (i) method above measures the
+       two reachable states, an empty table and one at the cap, and runs on today's format (review 10 W2). A streamed
+       parse or a smaller line format is what d4 needs only if it wants a cap above today's window (4.4); part (i)
+       itself is then met by the walk's own work (below) or by the file-count ceiling below.
 3. Readings as M2's (heapUsed + external, each also stated; the two-gc retained readings; the synchronous no-gc peaks at
    the five memoryAt seams), PLUS an IN-FLIGHT reading: a sampler started at upload-before-ask and stopped at
    after-putManifest, reading process.memoryUsage() on a short timer (the PUT awaits the network, so timers run) and
@@ -905,7 +956,16 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   poolStopFields, backupsnapshot.js:235; `demoted` and `bucketPrefix` from the STATE, `sp.demotedNames.size` and
   `sp.bucketPrefix`, :253, so an arm seeds them there, never in the raw answer), and a mapping that read them from the
   top level would miss, not pass. Assert the block and period
-  record after the run, and the take count (1 for complete, unchanged and precheck; 2 otherwise). Includes: access
+  record after the run, and the take count (1 for complete, unchanged and precheck; 2 otherwise). PRECHECK, TWO ARMS
+  (review 10 W1, D10): a precheck answer with `tooLarge: true` (the :1202 kept-stop shape) marks the label `weekly:
+  'failure'`, and a SECOND run in the same period (not paced: the precheck sent no manifest request, so `askedAt` stays unset) logs no
+  /extend and no pool-head request and one take without `pool`; a precheck answer with `staleIndex: true` records no
+  reason for the label and the seeded index is dropped, and a second run in the period probes. Premise: both stub
+  answers were built by `poolAnswer` with `pool.end === 'precheck'` and the flag stated at the top level (asserted on
+  the built answer), and in the tooLarge arm the first run's macRequest log holds one /extend (it did probe, so the
+  second run's silence is the mark's). Mutants: no mark on precheck (the tooLarge arm red: the second run probes);
+  the mark written on every precheck, `staleIndex` included (the staleIndex arm red: a reason for the label, and the
+  second run does not probe). Includes: access
   in the period of a SEEDED `accessFaultSince` (review 4 N6: two runs cannot reach it, since the first access ending
   marks the label `failure` and 4.2 refuses the second; the arm seeds `accessFaultSince` in the label's period with no
   reason for the label, the state a fill can leave in d3, then runs one access ending: accessFaultSince kept, no
@@ -925,8 +985,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   not from memory. Mutant: a row writing `weekly: 'failed'` (outside POOL_WEEKLY, backupstate.js:262): red,
   rotationOwed true and `marks` null after the read. Mutants, one per row
   (review 1 W9):
-  - each row that writes more than a failure mark (complete, unchanged, precheck, choice, access, breaker, poolOff,
-    poolLists, rotate and `moved: 'bucket'`): that mapping swapped for failure-only. That row's arm goes red.
+  - each row that writes more than a failure mark, or other than one (complete, unchanged, choice, access, breaker,
+    poolOff, poolLists, rotate and `moved: 'bucket'`): that mapping swapped for failure-only. That row's arm goes red.
+    precheck's two arms carry their own two mutants (above), since one of them IS failure-only.
   - each failure-only row (newPeriod, `moved: 'epoch'`, every other end): that mapping swapped for `choice`. That row's
     arm goes red, since it asserts `weekly: 'failure'`.
   - `moved: 'epoch'` mapped to a rotation: the epoch arm goes red.
@@ -976,11 +1037,20 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
 (review 9 N3, W2): the same with an ADOPT reading prepared on disk (asserted directly first): the wrapped loadTable
 logs `opts.maxBytes === POOL_TABLE_LOAD_MAX` on the ADOPT load; mutant: the cap passed on the MATCH branch only (this
 arm red: `opts.maxBytes` undefined). Premise: the file's
-  size is N, the reading was MATCH (asserted directly first), and in the capped arm the wrapped `fs.promises.readFile`
-  was NOT called for the table file (S20's counter), so the cap, not a read, refused it. Mutants: the cap not passed
+  size is N, the reading was MATCH (asserted directly first), and in the capped arm `fs.promises.readFile` was NOT
+  called for the table file: S11 wraps `fs.promises.readFile` itself in backuprun-poolswitch-10544.test.js to count
+  calls for the table path and pass through (the same technique as S20's counter, which lives in another file; there is
+  no shared helper; review 10 N6), so the cap, not a read, refused it. Mutants: the cap not passed
   at 2d (the capped arm red: the file loads, the take has `pool`, no rotationOwed); the seam ignored in favour of the
   constant (the capped arm red the same way); the cap passed only when the seam is set (the production arm red:
-  `opts.maxBytes` undefined). ROUND TRIP (review 8 N2): every S11 arm's final state is read back through the real readStateAsync, and
+  `opts.maxBytes` undefined). BAD-CAP ARMS (review 10 W3; 4.4, "The cap fails closed"): the same MATCH file, with
+  `deps.poolTableLoadMax` set in turn to `'268435456'`, `256.5 * 2 ** 20`, `0` and `Infinity`: in each, the wrapped
+  loadTable was NOT called and the readFile counter is 0, the state file (read back) has the label `weekly: 'failure'`,
+  `runStarted` null and rotationOwed null, and S3's stub take logged one call without `pool`. Premise: the same file
+  with the seam at N loads (the boundary arm above is its control). Mutant: the resolved cap passed to loadTable
+  unchecked (every bad-cap arm red: loadTable reads it as Infinity, the file loads and the take has `pool`). And in
+  backuppoolswitch-10544.test.js, `Number.isSafeInteger(POOL_TABLE_LOAD_MAX) && POOL_TABLE_LOAD_MAX > 0`; mutants: the
+  constant written as `'268435456'`, and as `256.5 * 2 ** 20` (each red). ROUND TRIP (review 8 N2): every S11 arm's final state is read back through the real readStateAsync, and
   `rotationOwed` is asserted on the read-back block as the arm expects (true only in the corrupt, mismatch, toolarge
   and cap arms; null in every rotating arm and every other), so no arm can pass on fields it set while the write owed
   a rotation it did not. THE
@@ -1203,7 +1273,8 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 - d2: weekly runs' stat cache writes with the switch on, the table compaction after each weekly record (a
   fall-through's weekly take included; it bounds the journal in normal use, D12), the weekly table step skipped while
   `rotationOwed` is set (review 8 W1), the weekly load capped at `POOL_TABLE_LOAD_MAX` and skipped on `toolarge`
-  (review 9 W2), the WEEKLY-TABLE mark, entry pruning by the listing
+  (review 9 W2), the weekly table step never creating a table file and skipping a missing one (D2R5, review 10
+  W4), the WEEKLY-TABLE mark, entry pruning by the listing
   (`keepPaths`), the seal cap HEAD pass and its rotationOwed (parent :194-197), sealCapFor's excuse, and counting
   replayed manifest deliveries into manifestAsks for both takes (the manifest COUNTER's undercount, section 2, W2 in
   section 12).
@@ -1300,9 +1371,32 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   sends a bad `remaining` turns the pool off for a day, never "a parse failure: weekly this run" (4.3). Harmless
   (pool runs lost for a day, never a backup); S3's malformed arm pins it, so its "remaining absent" arm is not read
   as the only case.
-- **D10. precheck writes no weekly mark.** Rejected: marking failure (the weekly run refuses the same way, poolmode D2,
-  so the mark would only make the next hour weekly for no reason). Weakest premise: that the pre-checks really are
-  identical between the two runs; the fallback is not run, so a difference would not be seen.
+- **D10. A precheck ending marks its label `weekly: 'failure'`, except a `staleIndex` one** (revised in review 10 W1;
+  section 20). In d1 a precheck ending comes AFTER 2d: the probe (two relay requests), the run-mark write, the readings
+  and the table load (up to the cap, peaking at 2.4 to 2.6 times it, 4.4) all run before takeSnapshot refuses. An
+  unmarked period is never refused at 4.2, so without a mark the next hour pays all of it again, and precheck endings
+  are persistent: a plan Mac with a kept stop answers `tooLarge, personActs, stoppedBefore` (backupsnapshot.js:1202)
+  for up to STOP_KEPT_MS, 28 days (backuprun.js:199), and the tick does not back off it (backuptick.js:215-218); the
+  500,000 x 3 tree ends `precheck` at the real budget every hour it stays that size (section 6 step 2). The mark makes
+  that one 2d a period. It costs no backup: the rest of the period runs weekly, and the weekly run refuses the same way
+  (poolmode D2), or, if the cause has cleared, backs up weekly. The mark is "failure" because the parent's reasons are
+  choice (2e chose weekly) or failure (any other cause; poolup :63), and 2e never ran. THE `staleIndex` EXCEPTION:
+  those four index checks (backupsnapshot.js:1094, :1103, :1126, :1130) are the one precheck whose next tick is known to
+  differ, since withRun drops the index on it (backupstate.js:542), so marking it would lose the period's pool mode for
+  a one-off. Every other precheck (the listing's own fails, :1145; the file count, :1147-1148; overPlan, :1189; the
+  kept stop, :1202; the allowance, :1207; the manifest over, :1210) reads the tree, the plan or the kept stop, which the
+  next hour reads again. Rejected: the round-0 call, no mark on any precheck (an hourly 2d, with its table load in the
+  board process and two relay requests, on exactly the largest trees, for as long as the cause lasts, where today's
+  weekly path spends nothing of that). Rejected: no mark with the hourly cost stated as a residual for d4 to measure
+  (it measures a cost d1 can remove with one field it already writes). Rejected: marking `staleIndex` too (the period
+  loses pool mode for a cause the same tick has already cleared). Rejected: marking only a precheck with `tooLarge`
+  (a missing required root fails the listing every hour and carries no flag, so that case would stay hourly). Weakest
+  premise: that a non-`staleIndex` precheck
+  rarely clears within its period. When it does (a required root that was unmounted, a person who moved files out
+  after a stop), the rest of that period runs weekly: a period's pool saving lost, never a backup. A second, older
+  premise still stands: that the pre-checks are identical between the two runs (poolmode D2); the fallback is not run
+  on a precheck, so a difference would not be seen. What would change my mind: a precheck cause that clears within a
+  period often (a listing fail that is usually transient, say), which would join `staleIndex` in the exception.
 - **D11. A load that throws `mismatch` sets `rotationOwed`** (review 5 N5, recorded as a departure in review 6 N2).
   The call: 4.4's load errors split as `corrupt` and `mismatch` (set rotationOwed, in the write that records the weekly
   mark; `toolarge` joins them in review 7, D12) against `io` and `deadline` (owe nothing). DEPARTURE: the parent's sources are "the whole list"
@@ -1339,13 +1433,13 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   about the cost of losing that race: the engine runs backuprun in the BOARD process (backuptick.js:392 requires it
   in-process, with no worker), so an out-of-memory crash at a load near the string limit takes Kosmos itself down, not
   "the run"; no fallback runs in that tick, and the next tick consumes the run mark as `failure`, so every period
-  would cost one board crash and one missed hour. The cap removes the race for every load that passes it, which is every production load of the table (review 9 W2:
-2d's MATCH and ADOPT in d1, the weekly run's in d2; a weekly load left uncapped would reach the same crash by the
-other path): every such load is at most the cap, so its
-  memory is bounded whatever the heap, and a file over it rotates deterministically. The persistent-`deadline` case
-  is bounded by the same cap and not by a counter (4.4): one load a period of at most the cap, no growth while it
-  lasts (round 9 W2: no POOL growth; weekly compactions can grow it, and the capped loads bound that), and d4
-measures a load at the cap inside the deadline. Weakest premise now: that d4 can find a figure
+  would cost one board crash and one missed hour. The cap removes the race for every load that passes it, which is
+  every production load of the table (review 9 W2: 2d's MATCH and ADOPT in d1, the weekly run's in d2; a weekly load
+  left uncapped would reach the same crash by the other path): every such load is at most the cap, so its memory is
+  bounded whatever the heap, and a file over it rotates deterministically. The persistent-`deadline` case is bounded
+  by the same cap and not by a counter (4.4): one load a period of at most the cap, no pool growth while it lasts
+  (weekly compactions can grow it, and the capped loads bound that; round 9 W2, review 10 N2), and d4 measures a load
+  at the cap inside the deadline. Weakest premise now: that d4 can find a figure
   between its two bounds (4.4: above a compacted table with growth room, below what keeps a load at it under the gate
   and the deadline). What would change my mind: d4 measuring a compacted table at its largest admitted tree whose
   size, with a few periods' growth, needs a cap whose load alone passes the gate; then the table's load itself must
@@ -1640,7 +1734,7 @@ five are true and folded; none is rejected.
   cap arm over a real file with its boundary, production-figure arm and three mutants, and S20 in the table's own
   test file with four mutants. THE PERSISTENT-`deadline` CASE, bounded by the CAP, not by a counter. Why: a 2d load
   that ends `deadline` marks the period `failure` (one load a period) and runs no pool take (no growth), so the cap
-  bounds both its memory and the file, and d4's timed load at the cap makes a persistent miss mean only a Mac far
+  bounds both its memory and the file (corrected in round 9: section 19, W2; the cap bounds loads, not the file), and d4's timed load at the cap makes a persistent miss mean only a Mac far
   slower than d4's; the cost is a weekly backup every period, never a lost one. REJECTED: counting consecutive
   `deadline` misses in the block to set `rotationOwed`. It needs a new field in POOL_FIELDS (backupstate.js:261, a c
   file), with its own cleaner, and by N1 and N2's own mechanism every new field is one more way for a bad value to
@@ -1687,7 +1781,8 @@ five are true and folded; none is rejected.
   and the retained table (about 280 MiB, held through the walk) is in 4.4 and section 6 step 2. 4.8's "about five
   periods from empty" is corrected (a rotated table refills to its compacted size at its first complete run).
   FOR d4's METHOD (section 6 step 2): part (ii) must measure the load at the cap, not only the compacted load, since a
-  load at the cap can be the highest reading by itself; part (i)'s "read back with the real loadTable" cannot run at
+  load at the cap can be the highest reading by itself; part (i)'s "read back with the real loadTable" (superseded in
+  round 10: section 20, W2, which measures the two states a capped 2d can reach) cannot run at
   500,000 x 3 on today's format, whose table scales past the string limit (reasoned, about 796 MiB).
   REJECTED: raising d1's figure to 384 MiB (the reviewer's example). It clears the j3 table by 115 MiB, about two
   periods, but its load peaks at no less than about 1,000 MiB, at the gate by itself, so it fails the upper bound; and
@@ -1712,6 +1807,65 @@ five are true and folded; none is rejected.
   sampled at two sizes on SYNTHETIC tables with 80-character paths and every name proved) carrying to a load at the
   cap and to real tables, and on the unmeasured 47 MiB a period. A real tree with shorter paths, or fewer proved
   names, gives a smaller compacted table and may open a window; a load whose unsampled peak is higher closes it
-  further. Either way the placeholder acts on no Mac while the gate is closed, and d4 measures both bounds before it
+  further. Either way the placeholder acts on no Mac while the gate is closed (and, after d2, because only 2d makes a table:
+  section 20, W4), and d4 measures both bounds before it
   writes a figure; what would change my mind is d4 measuring a compacted table at its largest admitted tree well
   under 300 MiB with a load ratio near 2, in which case a figure in the window exists without changing the load.
+
+## 20. Round 10 calls
+
+Review round 10 (opus, blind, on 12ba2fc09f): 0 BLOCKER, 4 WARNING, 0 CONVENTION, 6 NIT. Each was read against the
+code before it was folded (backupsnapshot.js:1015-1030 and every `pre(` site, :1094-1210; listRoots' refusals,
+:628-649; backuppooltable.js:772-790; backupstate.js:540-543; backuprun.js:199; backuptick.js:213-219;
+backupsnapshot-poolmode2-10544.test.js:1422; poolup :14-70 and :150-190; poolmode D2, :573-594; poolseal :2294-2302 and
+the M2 record's "Reached-where"). All ten are true and folded; none is rejected.
+- W1 (a precheck ending repeats 2d every hour): true. THE CALL: option (a), narrowed. A precheck ending marks its
+  label `weekly: 'failure'`, EXCEPT one whose answer carries top-level `staleIndex: true` (4.7's precheck row, D10
+  rewritten, 4.1's last paragraph). The parent allows it: its reasons are choice (2e chose weekly) or failure (any
+  other cause, poolup :63), and a precheck never reaches 2e. It costs no backup: the weekly run refuses the same way
+  (poolmode D2), or backs up weekly once the cause clears; and no state write, since the mark rides the final write
+  like the rest of a precheck ending's bookkeeping. THE EXCEPTION, past the reviewer's fix: `staleIndex` (the four
+  index checks, backupsnapshot.js:1094-1130) is the one precheck withRun heals in the same tick (it drops the index,
+  backupstate.js:542), so marking it would lose a period's pool mode for a cause already gone. Every other precheck
+  reads the tree, the plan or the kept stop again next hour. REJECTED: (b), the hourly cost as a residual for d4 to
+  measure, since d1 removes it with one field it already writes; marking `staleIndex` too, for the reason above;
+  splitting by `tooLarge` (every persistent refusal but the listing's own fails carries it), because a required root
+  that is missing also fails every hour and its answer carries no flag, so the `tooLarge` split would leave exactly
+  that case hourly. CHECK: S9's two precheck arms (tooLarge: the label marked and a second run in the period does not
+  probe; staleIndex: no mark, the index dropped, a second run probes), each with its mutant (no mark on precheck; the
+  mark on every precheck). WEAKEST PREMISE: that a non-`staleIndex` precheck rarely clears within its period. A
+  listing fail from a disk that was only unmounted for an hour is the likeliest counter-case; it costs that period's
+  pool saving, never a backup, and if it proves common it joins the exception (D10, what would change my mind).
+- W2 (d4's part (i) method contradicts itself): true. THE CALL: part (i) is measured at the two states a capped 2d can
+  hand the walk, an empty table and a table loaded from disk at exactly `POOL_TABLE_LOAD_MAX`, the higher being part
+  (i) (section 6 step 2); the "read back with the real loadTable" sentence is replaced, and the round 9 sub-bullet now
+  says the 796 MiB table is unreachable at the walk and keeps the streamed parse only as what a cap above today's
+  window needs. Section 0 and section 19's sentence are brought in line. c2c's 1,601.8 MiB is kept as history but
+  named as a state the capped 2d cannot produce. REJECTED: keeping the compacted-table method with a streamed parse
+  (it measures a table no production walk can be handed). WEAKEST PREMISE: that M2's raised (c) first run (1,344.0
+  MiB, nothing predicted) is the empty-table state; the M2 record says "first run", which is reasoned here to mean a
+  table holding none of the tree's names, not read off its harness. Part (i) fails at 1 GiB either way, since c2c's
+  and M2's figures are both over.
+- W3 (a bad cap value fails open): true. THE CALL: backuprun resolves the cap (the seam when present, else the
+  constant) and THROWS, uncoded, inside the load's own catch when it is not a positive safe integer, so the load is
+  handled as `io` and nothing is read (4.4, "The cap fails closed"); the module test asserts the constant. REJECTED:
+  falling back to the constant on a bad seam value, because a test that set a bad seam would then pass on the
+  constant without knowing it; REJECTED: making loadTable itself refuse a bad cap, which would change its meaning for
+  its own callers and tests (S20 pins that a bad `maxBytes` loads). CHECKS: S11's four bad-cap arms with the
+  unchecked-pass-through mutant, and the module assertion with two mutants (a string, a fraction). WEAKEST PREMISE:
+  that a bad cap is an edit mistake, never a value someone means; a cap of `Infinity` set on purpose to test an
+  uncapped load is refused here, and such a test must call loadTable directly, as S20 does.
+- W4 (d2's row rests on an unstated premise): true. The premise is now requirement D2R5 under section 1's table,
+  with its own check (switch on, gate closed, no table file: none is made, loadTable and startTable never called) and
+  mutant, and 4.4's safety sentence names both halves (the gate closes 2d; only 2d makes a table). WEAKEST PREMISE:
+  that nothing outside 2d ever leaves a table file on a switch-on Mac; a Mac that ran a build with the gate open and
+  then an older build with it closed would have one, which no release path does before d4 opens the gate for good.
+- NITs, all true and folded: N1 (4.1's write count names both failed-write classes), N2 (D12's parenthesis says "no
+  pool growth" and points at the weekly growth; section 18's round 8 sentence gains its round 9 correction), N3
+  (backupsnapshot-poolmode2-10544.test.js:1422 added to section 4's list; it passes no options, so the conclusion
+  stands), N4 (section 1's d2 row is a short cell, and its detail moved under the table as D2R1 to D2R6, so the table
+  renders; every "section 1's d2 row" now means that list), N5 (4.4: `Number(st.size) > maxBytes`, since the lstat is
+  `{ bigint: true }`), N6 (S11 wraps `fs.promises.readFile` itself in its own file).
+- WEAKEST PREMISE OF THIS FOLD: W1's, that a non-`staleIndex` precheck rarely clears inside its period; it is the one
+  call here that trades a cost (a period's pool saving) for a cost (an hourly 2d), where the other three only add a
+  guard or a method.
