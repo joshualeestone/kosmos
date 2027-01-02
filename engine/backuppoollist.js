@@ -5,7 +5,9 @@
  * manifest is stored and its pending record saved; nothing in production turns pool mode on yet.
  *
  * sendPoolList(deps, table, list, ctx, run, fig) -> Promise, never rejected:
- *   deps   { macRequest, fetch?, now?, poolExtendPass? }   poolExtendPass is the tests-only seam the walk's pass honours too
+ *   deps   { macRequest, fetch?, now?, poolExtendPass?, memoryAt? }   poolExtendPass is the tests-only seam the walk's pass
+ *          honours too; memoryAt(point), tests only, is called synchronously at 'after-batches' (kosmos#10544 c3a3,
+ *          section 8's M2 readings), and a throw from it is ignored
  *   table  the run's loaded name table (the forced pass proves and demotes through it, journaled)
  *   list   { manifestKey, names }   the stored manifest's key (its grant's) and its distinct pool names
  *   ctx    { owner, epoch, floorMs }   the member's <org>/<account>, the key epoch (a context id) and the manifest lock,
@@ -80,7 +82,7 @@ async function sendPoolList(deps, table, list, ctx, run, fig) {
   try {
     const names = list && list.names;
     const batches = up.poolBatchesOf(names);
-    if (typeof deps.memoryAt === 'function') deps.memoryAt('after-batches');   // tests only (kosmos#10544 c3a3, M2)
+    if (typeof deps.memoryAt === 'function') { try { deps.memoryAt('after-batches'); } catch { /* a reading never stops the run */ } }   // tests only (kosmos#10544 c3a3, M2)
     if (!batches) return fail('weekly', 'the pool list: its names are not 1 to a manifest\'s most distinct pool names');
     const f = { lastRem: fig.lastRem, lastAt: fig.lastAt, bucketPrefix: fig.bucketPrefix };
     const pass = typeof deps.poolExtendPass === 'function' ? deps.poolExtendPass : extendPass;

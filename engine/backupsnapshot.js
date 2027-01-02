@@ -833,7 +833,7 @@ function upperBound(f, maxFile) {
  *     ctx          the manifest context { org, member, epoch, period, snapshot }; period must be periodOf(now)
  *     index        this period's chunks stored by earlier runs: Map name -> { key, lockedUntilMs, memberKeyId }, all under
  *                  bucket; memberKeyId binds each to the member key it was sealed to (an entry for another is stale)
- *   deps: { macRequest, fetch?, now?, sleep?, fs?, uploadChunks?, uploadManifest?, batchBytes?, maxFile?, maxManifestJson?, planGb?, checkpoint?, planExpectNothing? (tests only: skips the expectation, to reach the measured stop) }
+ *   deps: { macRequest, fetch?, now?, sleep?, fs?, uploadChunks?, uploadManifest?, batchBytes?, maxFile?, maxManifestJson?, planGb?, checkpoint?, planExpectNothing? (tests only: skips the expectation, to reach the measured stop), memoryAt? (tests only, section 8's M2 readings) }
  *     planGb       a personal backup's plan in GB of files: sizes the run to it (see PLAN_BYTES_PER_GB)
  * Every answer carries manifestAsks (kosmos#12032: manifest grant requests sent, each charged by the coordinator) and,
  * when one was sent, askedAt (when the first was). A stored manifest also carries sealedHash.
@@ -925,7 +925,10 @@ function upperBound(f, maxFile) {
  * Seams for tests:
  * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs, deps.poolBatchItems (the item limit,
  * POOL_BATCH_ITEMS), deps.poolSendList (the pool list sender, sendPoolList), deps.maxPoolPerManifest (the
- * MAX_POOL_PER_MANIFEST limit) and deps.onEstimate(estimate).
+ * MAX_POOL_PER_MANIFEST limit), deps.onEstimate(estimate) and deps.memoryAt(point) (kosmos#10544 c3a3, section 8's
+ * M2 readings: called synchronously, a throw ignored, at after-stringify and after-post in the pool phase's
+ * sealOffThread, upload-before-ask in uploadManifest, after-batches in sendPoolList and after-manifest-names; a weekly
+ * run's uploadManifest is handed deps whole, so it reads upload-before-ask too, while its sealOffThread reads nothing).
  */
 async function takeSnapshot(input, deps) {
   const added = new Map();
@@ -1693,7 +1696,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       let statsWritten = true;
       try {
         table.setManifestNames(poolList);
-        if (typeof deps.memoryAt === 'function') deps.memoryAt('after-manifest-names');   // tests only (M2, section 8)
+        if (typeof deps.memoryAt === 'function') { try { deps.memoryAt('after-manifest-names'); } catch { /* a reading never stops the run */ } }   // tests only (M2, section 8)
         const entries = state.statEntriesDropped || !Array.isArray(state.statEntries) ? [] : state.statEntries;
         for (const e of entries) table.setStat(e);
         // A listed file with no entry this run loses an old entry whose stat differs from the listing; an unchanged one
@@ -1788,7 +1791,7 @@ async function snapshotInner(input, deps, added, state, fail) {
    reason below, says which sealed (snapshotInner uses it to flag a run sealed here; tests check the path).
    opts.workerFile, opts.waitMs, opts.onWorker and opts.memoryAt are for tests only. opts.memoryAt(point) is called
    synchronously at 'after-stringify' and 'after-post' (kosmos#10544 c3a3, section 8's M2 readings); absent, nothing is
-   read. */
+   read, and a throw from it is ignored. */
 const SEAL_WAIT_MS = 10 * 60 * 1000;
 /* JSON.stringify would quietly rewrite values sealManifest's canonicalJson refuses (undefined dropped, NaN to null, -0 to
    0, a Date to a string), and the worker would then seal the rewritten manifest. This replacer refuses them instead, so
@@ -1833,7 +1836,7 @@ function sealOffThread(memberPk, deviceKey, ctx, manifest, opts = {}) {
     // A member key that is not bytes is not handed over (Uint8Array would quietly turn it into another one).
     if (!Buffer.isBuffer(memberPk) && !(memberPk instanceof Uint8Array)) { here('not-sent'); return; }
     try { json = JSON.stringify(manifest, sealable); } catch { here('not-sent'); return; }   // before any worker starts
-    if (typeof opts.memoryAt === 'function') opts.memoryAt('after-stringify');
+    if (typeof opts.memoryAt === 'function') { try { opts.memoryAt('after-stringify'); } catch { /* a reading never stops the run */ } }
     try { w = new (require('node:worker_threads').Worker)(file); } catch { w = null; here('no-worker'); return; }
     w.once('message', (m) => {
       if (settled) return;
@@ -1861,7 +1864,7 @@ function sealOffThread(memberPk, deviceKey, ctx, manifest, opts = {}) {
     try {
       w.postMessage({ memberPk: new Uint8Array(memberPk), deviceKey, ctx, json });
       json = null;   // not held past the post, so a fallback seal does not also hold it
-      if (typeof opts.memoryAt === 'function') opts.memoryAt('after-post');
+      if (typeof opts.memoryAt === 'function') { try { opts.memoryAt('after-post'); } catch { /* a reading never stops the run */ } }
     } catch { json = null; if (!settled) here('not-sent'); }
   });
 }

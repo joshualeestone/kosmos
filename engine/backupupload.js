@@ -1256,7 +1256,7 @@ async function uploadManifestInner(deps, bytes, o, st) {
     return { ok: false, grantSpent: false, because: 'the snapshot id is not a manifest context id' };
   }
   // Tests only (kosmos#10544 c3a3, section 8's M2): the copy and the key sets are held here, before the first await.
-  if (typeof deps.memoryAt === 'function') deps.memoryAt('upload-before-ask');
+  if (typeof deps.memoryAt === 'function') { try { deps.memoryAt('upload-before-ask'); } catch { /* a reading never stops the run */ } }
   for (let grants = 0; grants <= MAX_REGRANTS; grants++) {
     const asked = now();
     st.asked = true;
