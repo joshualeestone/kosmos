@@ -190,8 +190,8 @@ const poolKeyOf = (ctx, name) => `${ctx.org}/${ctx.member}/${ctx.epoch}/pool/${n
 // table lacking one ends input before anything is sent.
 const POOL_TABLE_METHODS = ['peek', 'statOf', 'entry', 'prove', 'demote', 'drop', 'addSeal', 'setAside', 'setPending', 'setManifestNames', 'setStat', 'dropStat'];
 /* kosmos#10544 c3a2: the pool manifest phase's own stops before anything is asked (plan poolseal-10544 sections 2 to 4).
-   TOO_MANY_POOL_WHY guards a seal: behind today's JSON budget it cannot fire in production (MAX_FILES and the budget end
-   such a walk first), and it stays in case the budget ever grows. */
+   TOO_MANY_POOL_WHY guards a seal: behind today's JSON budget it cannot fire in production (the budget ends such a walk
+   first; MAX_FILES caps files, not chunk names), and it stays in case the budget ever grows. */
 const TOO_MANY_POOL_WHY = 'the manifest would name more pool chunks than one manifest may';
 const NO_BUCKET_WHY = 'no bucket is known for the pool manifest';
 const MANIFEST_BYTES_WHY = 'the manifest grants would pass the running charge';
@@ -924,7 +924,8 @@ function upperBound(f, maxFile) {
  *     ignored; anything else ends regate, and the new limits must still pass roomLeft (else end budget).
  * Seams for tests:
  * deps.poolExtendPass, deps.poolStoreBatch, deps.poolSeal, deps.poolHookMs, deps.poolBatchItems (the item limit,
- * POOL_BATCH_ITEMS) and deps.onEstimate(estimate).
+ * POOL_BATCH_ITEMS), deps.poolSendList (the pool list sender, sendPoolList), deps.maxPoolPerManifest (the
+ * MAX_POOL_PER_MANIFEST limit) and deps.onEstimate(estimate).
  */
 async function takeSnapshot(input, deps) {
   const added = new Map();
@@ -1610,7 +1611,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     // 2. Every chunk a file names is stored (a guard: every queued item is stored or the run already ended).
     for (const f of files) for (const n of f.chunks) if (!(n in stored)) return poolEnd('weekly', 'a chunk the manifest names has no stored key');
     // 3. The distinct pool names fit one manifest, before a seal is spent (uploadManifest would refuse it only after).
-    //    Behind today's JSON budget (and MAX_FILES) this guard is unreachable in production; it stays as a guard against
+    //    Behind today's JSON budget (MAX_FILES caps files, not names) this guard is unreachable in production; it stays as a guard against
     //    spending a seal if that budget ever grows. deps.maxPoolPerManifest is a test seam only.
     const poolList = Object.keys(stored);
     if (poolList.length > pos(deps.maxPoolPerManifest, MAX_POOL_PER_MANIFEST)) return poolEnd('weekly', TOO_MANY_POOL_WHY);
