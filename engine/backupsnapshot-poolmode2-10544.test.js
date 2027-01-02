@@ -1462,3 +1462,34 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     }
   } finally { w.done(); }
 }));
+
+/* kosmos#10544 c3a3 (section 8): the tests-only deps.memoryAt seams M2 reads. M2a: a complete run with a recording hook
+   records exactly the five points, once each, in the phase's order (a removed or moved site goes red). M2b: the same
+   tree with no hook answers the same (a site that changed the answer goes red). askedAt is a clock reading and
+   manifestKey comes from the bucket's counter, so both are left out. */
+const M2_POINTS = ['after-stringify', 'after-post', 'upload-before-ask', 'after-batches', 'after-manifest-names'];
+const M2_LEAVE_OUT = new Set(['askedAt', 'manifestKey']);
+function withoutClock(v) {
+  if (Array.isArray(v)) return v.map(withoutClock);
+  if (v && typeof v === 'object' && !Buffer.isBuffer(v) && !(v instanceof Set) && !(v instanceof Map)) {
+    const out = {};
+    for (const [key, x] of Object.entries(v)) if (!M2_LEAVE_OUT.has(key)) out[key] = withoutClock(x);
+    return out;
+  }
+  return v;
+}
+test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run; no hook answers the same', () => at(async (b) => {
+  const w = tree({ 'a/1.txt': text(30, 'm1'), 'a/2.txt': text(30, 'm2'), 'a/3.txt': text(30, 'm3') });
+  const k = keys();
+  try {
+    const reset = keepOf(b);   // taken before the first run: the second run's PUTs must not 412 on the first's and rotate
+    const seen = [];
+    const r1 = await take(k, w, await newTable(), relay(b), {}, { memoryAt: (point) => { seen.push(point); } });
+    reached(r1); assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
+    assert.deepEqual(seen, M2_POINTS, 'M2a: exactly the five points, in the phase\'s order');
+    reset();
+    const r2 = await take(k, w, await newTable(), relay(b), {}, {});
+    reached(r2); assert.equal(r2.pool.end, 'complete', `${r2.pool.end}: ${r2.pool.because}`);
+    assert.deepEqual(withoutClock(r2), withoutClock(r1), 'M2b: the run with no hook answers as the recording run did');
+  } finally { w.done(); }
+}));
