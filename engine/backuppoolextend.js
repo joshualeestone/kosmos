@@ -5,13 +5,17 @@
  * which object S3 holds, and a retention request names its key, not its bytes.
  *
  * extendPass(deps, table, predicted, ctx) -> Promise of
- *   { ok: true, asked, charged, extended, demoted, remaining?, poolListsRemaining?, manifestsRemaining? }
- *   { ok: false, end, because, code?, asked, charged, extended, demoted, ... }   the run ends (the caller falls through to weekly)
+ *   { ok: true, asked, replayed, charged, extended, demoted, remaining?, poolListsRemaining?, manifestsRemaining? }
+ *   { ok: false, end, because, code?, asked, replayed, charged, extended, demoted, ... }   the run ends (the caller falls through to weekly)
  *   asked holds every name sent to the relay that it may have counted: answered, refused, or lost (all but a request
  *   never sent). A request refused as replayed is counted too, even when its retry was never sent: an earlier delivery
  *   of the same body may have been charged (review c1 r10, r11; askSigned marks it reached). It is an UPPER bound on the charge: the relay charges only names it has a row for, and a name answered
- *   unknown for having no row is not charged (kosmos-relay backup.rs take_quota(known)). charged counts the passing
- *   answers' extensions, a LOWER bound (a row forgotten between the relay's read and write is unknown yet charged).
+ *   unknown for having no row is not charged (kosmos-relay backup.rs take_quota(known)).
+ *   replayed (kosmos#10544 c3a1, section 6): the names of every request whose success answer says replayed, or whose
+ *   refusal says reached: a first delivery refused as replayed may have been charged as well as its retry, so the relay
+ *   may have charged those names twice. Always a subset of asked.
+ *   charged counts the passing answers' extensions, a LOWER bound (a row forgotten between the relay's read and write
+ *   is unknown yet charged).
  *   remaining, poolListsRemaining and manifestsRemaining are the last passing answer's, the relay's own figures, for the
  *   re-gate (review c1 r7 W2).
  * deps   { macRequest, fetch, now }       (now defaults to Date.now)
@@ -22,9 +26,6 @@
  *        kosmos#10544 c3a1 (plan poolseal-10544 section 6, D7): ctx.force === true sends every PROVED name of predicted
  *        whatever its lock (the list's stale rule: a name the relay calls stale is one this Mac holds PROVED past the
  *        floor). Its answers are still checked against floorMs.
- * replayed (kosmos#10544 c3a1, section 6): the names of every request whose success answer says replayed, or whose
- *   refusal says reached: a first delivery refused as replayed may have been charged as well as its retry, so the relay
- *   may have charged those names twice. Always a subset of asked.
  *
  * Per /extend answer (at most 500 names), every retention request is sent, one at a time, before the next call:
  *   retention 200: the proof's new lock is journaled (table.prove), `extended`.

@@ -1838,7 +1838,7 @@ test('CR (b): onManifestReplay is called once for a replayed-first grant (answer
     assert.strictEqual(r.otherBucket, true, r.because);
     assert.strictEqual('reached' in r, false);
     assert.deepStrictEqual(k.n, { asks: 1, replays: 0 });
-    // No onManifestReplay passed: as today, and a throwing one never stops the run.
+    // A throwing onManifestReplay never stops the run (no onManifestReplay at all is the #12032 test above).
     b.stored.clear();   // each coordinator numbers its keys from mK1
     mc = manifestCoordinator(b, { refuse: [REPLAYED] });
     r = await up.uploadManifest(deps(mc, { onManifestReplay: () => { throw new Error('x'); } }), manifestBytes(), mOpts(b));
