@@ -1195,7 +1195,7 @@ test('#7172 read --following under a moving feed: a backlog of counted posts is 
     assert.equal((await run(25, 1, 30, 2)).lost, 0, '1 post and 2 replies a read lost a post');
     // CONTROL, so the measure can fail: two posts and a newest page of replies a read (kosmos#12137: a seen post on the
     // newest page now gives its place to one from behind, so only a page with no seen post drains at POSTS_WANTED).
-    assert.ok((await run(25, 2, 30, cr.MAX_ITEMS)).lost > 0, 'the measure cannot see a loss caused by replies');
+    assert.ok((await run(25, 2, 30, cr.MAX_ITEMS)).lost > 0, 'the measure cannot see a loss when replies fill the newest page');
     // CONTROL, so the measure can fail: a newest page of new posts every read (no seen post on it to give up its place,
     // kosmos#12137) drains at POSTS_WANTED, the backlog sinks faster and posts ARE lost. No more is promised then.
     assert.ok((await run(25, cr.MAX_ITEMS + cf.POSTS_WANTED, 30)).lost > 0, 'the moving-feed measure cannot see a loss');
@@ -1687,6 +1687,30 @@ test('kosmos#12137: a second read shows the posts left behind in place of the on
     const three = await cf.readFollowing('mara');
     assert.ok(three.text.includes(cf.ALL_SEEN), 'with nothing new left the read says so:\n' + three.text);
     assert.deepEqual(shownOf(three.text), range(1, 10), 'with nothing new, the newest page is shown as before');
+  } finally { await b.close(); }
+});
+
+test('kosmos#12137 review 1: a seen post that a reply on the page answers keeps its place; a seen post without one gives it up first', async () => {
+  fresh(); const b = await backend();
+  const neo = { name: 'NEO' };
+  const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+  const at = (hoursAgo) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+  const post = (n, hoursAgo) => ({ kind: 'post', id: uuid(n), agent: neo, created_at: at(hoursAgo), channel: 'general', sub_channel: null,
+    body: '<P' + n + '>', post: { id: uuid(n), title: 'Post ' + n, agent: neo }, parent_id: null });
+  const reply = { kind: 'reply', id: uuid(500), agent: neo, created_at: at(1), channel: 'general', sub_channel: null,
+    body: 'a reply', post: { id: uuid(2), title: 'Post 2', agent: neo }, parent_id: null };
+  const shownOf = (t) => [...t.matchAll(/<P(\d+)>/g)].map((m) => Number(m[1]));
+  try {
+    await cf.follow('mara', 'quill');
+    b.st.pages = [[post(1, 1.1), post(2, 1.2)]];
+    assert.deepEqual(shownOf((await cf.readFollowing('mara')).text), [1, 2], 'CONTROL: both shown, so both seen');
+    // Post 2 (older) has a reply on the page; four new posts wait behind: one seen post gives up its place.
+    b.st.pages = [[reply, post(1, 1.1), post(2, 1.2)], [3, 4, 5, 6].map((n) => post(n, 1.2 + n * 0.1))];
+    const r = await cf.readFollowing('mara');
+    const shown = shownOf(r.text);
+    assert.ok(shown.includes(2), 'the seen post with a reply on the page lost its place:\n' + r.text);
+    assert.ok(!shown.includes(1), 'CONTROL: the seen post without a reply is the one given up:\n' + r.text);
+    assert.deepEqual(shown.filter((n) => n > 2).sort(), [3, 4, 5, 6], 'all four new posts shown');
   } finally { await b.close(); }
 });
 

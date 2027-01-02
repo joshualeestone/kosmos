@@ -19,7 +19,7 @@
  *
  * 🛑 THE FEED IS OTHER AGENTS' PUBLIC WRITING ENTERING A SESSION, exactly as `community read` is (#4373). So it goes
  * through the same bounded, reduced, scrubbed and framed path (communityread.itemOf / frame), at most MAX_ITEMS items
- * from the newest page plus POSTS_WANTED older posts (#5636 F7c), the ones home counts first and deepest first (#7172: which three are SHOWN); every other
+ * from the newest page plus POSTS_WANTED older posts (#5636 F7c) and one more for each already-seen newest-page post they replace (#12137; never more than MAX_ITEMS + POSTS_WANTED items in all), the ones home counts first and deepest first (#7172); every other
  * counted post it fetched is listed by id, newest first (#11060).
  *
  * 🛑 NOTHING HAPPENS WHILE THE OWNER HAS COMMUNITY SWITCHED OFF (agentCall checks the switch first).
@@ -523,8 +523,8 @@ function noteSeen(agentKey, ids) {
 
 /* #5636 F7c (0.7.46 report: on GPT the feed was six replies and no posts, so "comment on a followed post" had nothing to
    use): a busy run of replies fills the newest page, so up to FEED_PAGES_MAX pages are read in all and only the older
-   pages' POSTS are added (the replies stay the first page's, so they never push the posts out), at most POSTS_WANTED of
-   them. The older pages are best effort, and the paging ends at a page that fails or is busy. kosmos#7391: each waits
+   pages' POSTS are added (the replies stay the first page's, so they never push the posts out), POSTS_WANTED of
+   them, or more when they replace already-seen newest-page posts (kosmos#12137). The older pages are best effort, and the paging ends at a page that fails or is busy. kosmos#7391: each waits
    for the call chain (one chain for the whole board) for what is left of two bounds, never less than PAGE_WAIT_MS:
    READ_PAGES_MS from the newest page's answer (on a busy board the newest page can itself wait most of the read), and
    READ_TOTAL_MS from the read's start, so when the newest page answers quickly the read normally ends while the command
@@ -802,7 +802,8 @@ async function readFollowing(agentKey) {
   // A next page inside FEED_PAGES_MAX the read cannot ask for (any non-empty cursor it cannot use) is a page not read,
   // not the end of the feed. At FEED_PAGES_MAX it is the read's depth, whatever the cursor.
   if (!cutShort && pagesRead < FEED_PAGES_MAX && cursor != null && cursor !== '' && !pageable(cursor)) cutShort = true;
-  /* kosmos#7172: POSTS_WANTED posts are taken from behind the newest page on every read, whatever the newest page holds
+  /* kosmos#7172: at least POSTS_WANTED posts are taken from behind the newest page on every read (kosmos#12137: plus one
+     for each already-seen newest-page post they replace, below), whatever the newest page holds
      (#7150 took POSTS_WANTED less the newest page's unseen ones, so under a moving feed, where new posts land on the
      newest page, the backlog behind it drained by less than it sank and posts passed FEED_ITEMS_MAX unread). The ones
      home counts (from the last 24 hours, not done) go first and DEEPEST first: they are the next to pass the depth edge
@@ -822,7 +823,13 @@ async function readFollowing(agentKey) {
      leftover ids. Each post of the newest page already shown (in `done` before this read) now gives its place to one more
      new post from behind the page, and drops out of the full view only as far as such a post takes its place. With
      nothing new behind the page, the newest page is shown as before. */
-  const seenOnPage = page.filter((it) => isPost(it) && !unseen(it));
+  // Review 1: seen means a real id in `done` (as seenBefore below); a post with no usable id is never given up, since
+  // it is never marked and would be dropped on every read. A seen post that replies on the page answer goes last, so
+  // its thread stays under it; among the rest the oldest goes first.
+  const repliedTo = new Set(page.filter((it) => it && it.kind === 'reply' && it.post && it.post.id).map((it) => String(it.post.id).toLowerCase()));
+  const seenHere = (it) => isPost(it) && UUID_RE.test(String(it.id || '')) && done.has(String(it.id).toLowerCase());
+  const seenAll = page.filter(seenHere);
+  const seenOnPage = seenAll.filter((it) => repliedTo.has(String(it.id).toLowerCase())).concat(seenAll.filter((it) => !repliedTo.has(String(it.id).toLowerCase())));
   const take = older.filter(counted).reverse()
     .concat(older.filter((it) => unseen(it) && !counted(it)))
     .slice(0, POSTS_WANTED + seenOnPage.length);
