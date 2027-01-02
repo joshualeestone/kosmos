@@ -449,9 +449,9 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    list under the real plan JSON budget; c3a's M2 names both trees and their figures), the higher of the two, in heap
    used plus external (M2 also reports each apart). c3a's M2 is expected to show (ii) over 1 GiB (the just-fits trees'
    manifest JSON alone is near the 153.6 MiB budget against a margin of about 42 MiB), so streaming the manifest build
-   (or a cut of the same size) is a named prerequisite of d's switch-on. Restore prerequisite, beside the memory gate:
-   kosmos#12129, "Restore: never pick a pool manifest whose pool list is incomplete (prerequisite of #10544 slice d)";
-   d may not turn pool mode on before it is fixed (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
+   (or a cut of the same size) is a named prerequisite of d's switch-on. Restore: kosmos#12129 ("Restore: never pick a pool manifest
+   whose pool list is incomplete") is CLOSED (2027-01-02): the relay already lists no part-recorded pool manifest for
+   restore, so it does not block d (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
    rows after the walk reads them, stream the prediction.
    Manifest reserve: the pool run's worst case reserves 8 manifest bounds, not section 2e's 4; d edits 2e with the
    gate (poolseal-10544.md, "Where the parent and the code disagree").

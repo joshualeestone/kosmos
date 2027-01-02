@@ -863,14 +863,13 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
   table, so d writes them (parent "Order of work" d says so).
 - d's switch-on PREREQUISITE, memory: the manifest build streamed (or a cut of the same size), since c3a's section 8
   expects the manifest phase peak over 1 GiB at the just-fits trees. Not designed here.
-- d's switch-on PREREQUISITE, restore: restore must never pick an incomplete pool manifest. The relay's manifest list
-  (content.rs `listed`, :1027-1046) carries key, period, sha256, size, granted_at, snapshot and readable, and nothing
-  about the pool list's completeness; reads of pool keys no recorded list names are refused (content.rs:1137). So an
-  abandoned pool manifest, or one sealed under the next period's key with no list (section 4), becomes the newest a
-  restore sees when the weekly fallback also fails, and that restore fails. c3a cannot fix it (it is the relay's listing
-  and restore's choice). Filed as kosmos#12129, "Restore: never pick a pool manifest whose pool list is incomplete
-  (prerequisite of #10544 slice d)", blocking d's switch-on; the parent's order of work d names it beside the memory
-  gate (review round 3 W8).
+- Restore and an incomplete pool manifest: NOT a prerequisite of d (kosmos#12129, closed 2027-01-02). The card was
+  filed from the fields of the relay's manifest listing (content.rs `listed`) without reading the query that feeds
+  it: the relay already skips a part-recorded pool manifest (`pool_count > recorded`, db.rs `pool_partial_sql`, used by
+  `backup_manifests_ordered` for every restore list, relay commit bce96a58b, deployed), so an abandoned pool manifest,
+  or one sealed with no list, is never offered for restore. What stays on the Mac side is c3a's: the declared
+  `pool_count` equals the manifest's distinct pool names (section 4), and a run counts as done only on `complete`.
+  d is not blocked by #12129 (review round 3 W8 named it; closed since).
 - The drill (parent e).
 
 ## Checks to write (c3a)
@@ -1768,7 +1767,8 @@ PR c3a3 (on main after c3a2; gates nothing in c3a):
    (stored, list incomplete), or one sealed under the NEXT period's key with no list at all (section 4's key check),
    becomes the newest a restore sees when the weekly fallback also fails; its pool reads are then refused
    (content.rs:1137). The purge counts only complete lists (backuppurge.rs:255), so nothing is lost, but the restore
-   fails. c3a cannot fix it; d's switch-on depends on kosmos#12129 (filed, "Not in this slice").
+   fails. CLOSED: the relay already lists no part-recorded pool manifest for restore (kosmos#12129, closed 2027-01-02,
+   "Not in this slice"), so d's switch-on does not depend on it.
 3. Section 8: that landing c3a with its manifest phase peak over the gate is safe because nothing turns pool mode on
    before d, and that d's streaming prerequisite is enough. At the just-fits trees the manifest JSON alone is near
    the 153.6 MiB budget against a margin of about 42 MiB, so c3a's releases are not expected to close it; if streaming the
@@ -1888,7 +1888,8 @@ Round 3 (opus): 0 B, 8 W, 0 C, 6 N
   DROPPED (a check no test can turn red is dead weight); step 8 keeps only the worst-case check on the four grants'
   bytes; C11's roomLeft arm ends budget at step 5, and a mutant removing step 5's check goes red at the grant.
 - W8 fixed: kosmos#12129 cited in "Not in this slice" and weakest premise 2, and added beside the memory gate in the
-  parent's order of work d.
+  parent's order of work d. (Later: #12129 closed 2027-01-02, the relay already filters part-recorded pool manifests, so
+  d is not blocked by it; the three lines were edited to say so in c3a2.)
 - N1 fixed: primedFrom is called 13 times (14 occurrences include its definition at :77); relayK 25 confirmed; the
   round 2 log line corrected.
 - N2 fixed: the post's serialized message sits in the worker port queue outside the V8 heap across the wait; only
