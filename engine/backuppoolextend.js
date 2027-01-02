@@ -19,6 +19,12 @@
  * predicted  the names this run predicts it lists (any iterable of pool names; repeats are asked once)
  * ctx    { owner, bucket, epoch, floorMs }  the member's <org>/<account>, the run's bucket ({ prefix }, as askExtend's runBucket; null before it is known), the key epoch,
  *        and this run's manifest lock (ms), which every extension must reach
+ *        kosmos#10544 c3a1 (plan poolseal-10544 section 6, D7): ctx.force === true sends every PROVED name of predicted
+ *        whatever its lock (the list's stale rule: a name the relay calls stale is one this Mac holds PROVED past the
+ *        floor). Its answers are still checked against floorMs.
+ * replayed (kosmos#10544 c3a1, section 6): the names of every request whose success answer says replayed, or whose
+ *   refusal says reached: a first delivery refused as replayed may have been charged as well as its retry, so the relay
+ *   may have charged those names twice. Always a subset of asked.
  *
  * Per /extend answer (at most 500 names), every retention request is sent, one at a time, before the next call:
  *   retention 200: the proof's new lock is journaled (table.prove), `extended`.
@@ -83,6 +89,14 @@ const STATE_CODES = new Set(['own_lineage', 'org_consent_changed', 'backup_not_m
 // window arrives as a 401 with no code, handled in endOf, review c1 r5.)
 const WEEKLY_CODES = new Set(['replayed']);
 const SHORT_YIELD_NAMES = 5000;    // a turn for the event loop every this many names (plan poolmode-10544 section 5)
+/* The ends each pool callee may answer (plan poolmode-10544 section 2); any other reads as weekly. Moved here from
+   backupsnapshot.js in kosmos#10544 c3a1 (plan poolseal-10544 section 6, read order step 1), so the walk's pass and the
+   list's forced pass read one set and one function: backuppoollist.js cannot require backupsnapshot.js. */
+const POOL_PASS_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member']);
+// The ends sendPoolList answers: listEnd's (weekly, poolOff, member, abandon) and its forced pass's (access, moved,
+// budget). Read by its caller (plan poolseal-10544 section 6, "The caller's read").
+const POOL_LIST_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member', 'abandon']);
+const calleeEnd = (x, ends) => (x && typeof x.end === 'string' && ends.has(x.end) ? x.end : 'weekly');
 
 const isInt = (v) => Number.isSafeInteger(v);
 const fullPair = (x) => !!x && typeof x === 'object' && isInt(x.objects) && isInt(x.bytes);
@@ -149,7 +163,7 @@ function endOf(out) {
 async function extendPass(deps, table, predicted, ctx) {
   const now = (deps && deps.now) || Date.now;
   const fetchFn = (deps && deps.fetch) || globalThis.fetch;
-  const done = { asked: [], charged: 0, extended: [], demoted: [] };
+  const done = { asked: [], charged: 0, extended: [], demoted: [], replayed: [] };
   const stop = (end, because, code, extra) => Object.assign({ ok: false, end, because }, code ? { code } : {}, extra || {}, done);
   // The caller's own input, checked before any request: nothing reached the relay, so never an access fault (review c1 r2).
   if (!deps || typeof deps.macRequest !== 'function') return stop('weekly', 'the extend pass: no signed-request function');
@@ -174,7 +188,7 @@ async function extendPass(deps, table, predicted, ctx) {
     let sawNoSuchKey = false;
     // A bucket holder with no prefix is no bucket: the first answer that names one fixes it (review c1 r6 N4).
     let runBucket = ctx && ctx.bucket && ctx.bucket.prefix ? ctx.bucket : null;
-    const short = await shortNamesOf(table, predicted, ctx.floorMs);
+    const short = await shortNamesOf(table, predicted, ctx.force === true ? Infinity : ctx.floorMs);
     for (let i = 0; i < short.length; i += EXTEND_BATCH) {
       const names = short.slice(i, i + EXTEND_BATCH);
       const askedAt = now();
@@ -184,10 +198,12 @@ async function extendPass(deps, table, predicted, ctx) {
         // Only a request refused before sending (no status, no answer, not a lost one) is left out.
         const o = a.out || {};
         if (o.grantSpent || o.status !== undefined || o.retryLater || o.reached) done.asked.push(...names);
+        if (o.reached === true) done.replayed.push(...names);
         const { end, code, moved } = endOf(a.out);
         return stop(end, `the extend pass: ${(a.out && a.out.because) || 'refused'}`, code, moved ? { moved } : null);
       }
       done.asked.push(...names);
+      if (a.replayed === true) done.replayed.push(...names);
       done.charged += a.extensions.size;
       // The last passing answer's figures, null included: an older figure predates that answer's charge (review c1 r12).
     for (const k of ['remaining', 'poolListsRemaining', 'manifestsRemaining']) done[k] = a[k] === undefined ? null : a[k];
@@ -262,4 +278,4 @@ async function extendPass(deps, table, predicted, ctx) {
   }
 }
 
-module.exports = { extendPass, shortNamesOf, lowLeft, batchFits, roomLeft, EXTEND_BATCH, LINK_MARGIN_MS, endOfAnswer: endOf };
+module.exports = { extendPass, shortNamesOf, lowLeft, batchFits, roomLeft, EXTEND_BATCH, LINK_MARGIN_MS, endOfAnswer: endOf, STATE_CODES, calleeEnd, POOL_PASS_ENDS, POOL_LIST_ENDS };

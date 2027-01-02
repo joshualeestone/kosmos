@@ -58,7 +58,7 @@ const { mask, knownSecretsTag, knownSetBuilds } = require('./secretmask');
 const { scanKeyOf, predictFiles } = require('./backuppoolpredict');   // kosmos#10544 c2b: the one scan key, shared with the prediction
 // kosmos#10544 c2c (plan poolmode-10544 section 11): pool mode's walk and extend pass. Neither loads the name table module.
 const { storeBatch } = require('./backuppoolwalk');
-const { extendPass, shortNamesOf, roomLeft } = require('./backuppoolextend');
+const { extendPass, shortNamesOf, roomLeft, calleeEnd, POOL_PASS_ENDS } = require('./backuppoolextend');
 const { scanRulesHash } = require('./sourcehash');
 /* kosmos#10544 c2b: git's racy-clean margin. A stat entry is written only when the file's mtime and ctime are both at
    least this long before its read began, so a file written within a 2 s mtime granularity of the read is never cached
@@ -152,10 +152,9 @@ const POOL_FALL_BACK = 'the backup could not use the shared store this time, so 
 const POOL_TOP_KEYS = new Set(['ok', 'because', 'added', 'bucket', 'manifestAsks', 'askedAt', 'statEntries', 'statEntriesDropped', 'pool']);
 // setTimeout turns a longer delay into 1 ms. A guard only: the far-deadline refusal keeps the gate's delay under 15 minutes.
 const TIMER_MAX_MS = 2147483647;
-// The ends each pool callee may answer (plan poolmode-10544 section 2); any other reads as weekly.
-const POOL_PASS_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member']);
+// The ends each pool callee may answer (plan poolmode-10544 section 2); any other reads as weekly. POOL_PASS_ENDS and
+// calleeEnd live in backuppoolextend.js (kosmos#10544 c3a1), shared with the list's forced pass.
 const POOL_WALK_ENDS = new Set(['weekly', 'access', 'breaker', 'rotate', 'budget', 'newPeriod', 'moved', 'poolOff', 'member']);
-const calleeEnd = (x, ends) => (x && typeof x.end === 'string' && ends.has(x.end) ? x.end : 'weekly');
 // A pool batch is flushed at POOL_BATCH_ITEMS items as well as at batchBytes: an all-free tree holds no sealed bytes.
 const POOL_BATCH_ITEMS = 10000;
 const poolCount = (v) => Number.isSafeInteger(v) && v >= 0;
