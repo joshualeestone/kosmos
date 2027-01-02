@@ -95,7 +95,7 @@ const SHORT_YIELD_NAMES = 5000;    // a turn for the event loop every this many 
    list's forced pass read one set and one function: backuppoollist.js cannot require backupsnapshot.js. */
 const POOL_PASS_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member']);
 // The ends the pool list (backuppoollist.js) answers: its refusal classifier's (weekly, poolOff, member, abandon) and its
-// forced pass's (access, moved, budget). Read by the list's caller (plan poolseal-10544 section 6, "The caller's read").
+// forced pass's (access, moved, budget). To be read by the list's caller in c3a2 (plan poolseal-10544 section 6, "The caller's read").
 const POOL_LIST_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member', 'abandon']);
 const calleeEnd = (x, ends) => (x && typeof x.end === 'string' && ends.has(x.end) ? x.end : 'weekly');
 
