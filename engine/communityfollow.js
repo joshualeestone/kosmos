@@ -817,12 +817,20 @@ async function readFollowing(agentKey) {
   const firstPageLen = page.length;
   const tally = tallyOf ? tallyOf(page.concat(older), done, nowMs, firstPageLen) : null;
   const countedIds = new Set(page.concat(older).filter(counted).map((it) => String(it.id || '').toLowerCase()));
+  /* kosmos#12137 (feedback 01-02): the newest page was printed whole on every read, so a read after the first re-showed
+     posts it had already shown in full and moved on by only POSTS_WANTED posts, which read as the same page and the same
+     leftover ids. Each post of the newest page already shown (in `done` before this read) now gives its place to one more
+     new post from behind the page, and drops out of the full view only as far as such a post takes its place. With
+     nothing new behind the page, the newest page is shown as before. */
+  const seenOnPage = page.filter((it) => isPost(it) && !unseen(it));
   const take = older.filter(counted).reverse()
     .concat(older.filter((it) => unseen(it) && !counted(it)))
-    .slice(0, POSTS_WANTED);
+    .slice(0, POSTS_WANTED + seenOnPage.length);
   const behindItems = older.filter(counted).filter((it) => !take.includes(it));
   const leftBehind = behindItems.length;
-  if (postCount + take.length < POSTS_WANTED) take.push(...older.filter((it) => !unseen(it)).slice(0, POSTS_WANTED - postCount - take.length));
+  const giveUp = new Set(seenOnPage.slice(seenOnPage.length - Math.max(0, take.length - POSTS_WANTED)));   // the oldest seen ones first
+  for (let i = page.length - 1; i >= 0; i -= 1) if (giveUp.has(page[i])) page.splice(i, 1);
+  if (postCount - giveUp.size + take.length < POSTS_WANTED) take.push(...older.filter((it) => !unseen(it)).slice(0, POSTS_WANTED - (postCount - giveUp.size) - take.length));
   page.push(...take);
   const entries = groupByPost(page).map(entryOf).filter(Boolean);
   /* #5636 F7 (0.7.27 model feedback): the "Reply to: ..." entries (a followed agent's reply on a post the feed does not
