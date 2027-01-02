@@ -143,7 +143,7 @@ test('C20 end to end: run 1 stores every name once and completes with its manife
     assert.ok(r1.manifestAsks >= 1, `premise: reached the manifest phase (${r1.pool.end}: ${r1.pool.because})`);
     assert.equal(r1.ok, true);
     assert.equal(r1.added.size, 0);
-    assert.equal(r1.pool.end, 'complete', r1.pool.because);
+    assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.equal(r1.pool.fallThrough, false);
     assert.equal(r1.statEntries.length, 5);
     const distinct = [...new Set(Object.keys(files).map((p) => nameOfFile(k, w, p)))];
@@ -167,7 +167,7 @@ test('C20 end to end: run 1 stores every name once and completes with its manife
     // store u's object first (outside the runs), then prove it short with no stat entry
     const nu = nameOfFile(k, w, u);
     const rU = await take(k, tree({ 'a/u.txt': text(30, 'u') }), await newTable(), relay(b));
-    assert.equal(rU.pool.end, 'complete', rU.pool.because);
+    assert.equal(rU.pool.end, 'complete', `${rU.pool.end}: ${rU.pool.because}`);
     assert.ok(storedOf(rU)[nu], 'premise: u stored');
     const stored = b.stored.get(keyOf(nu));
     await t2.addSeal(nu, { md5: crypto.createHash('md5').update(stored).digest('hex'), size: stored.length, period: PERIOD });
@@ -178,7 +178,7 @@ test('C20 end to end: run 1 stores every name once and completes with its manife
     const r2 = await take(k, w, t2, c2, {}, Object.assign(budget((v) => ({ objects: v.extendNames.length + 1, bytes: 2 ** 30 })),
       { poolExtendPass: spy(px.extendPass, pass), poolStoreBatch: spy(pw.storeBatch, store) }));
     assert.ok(r2.manifestAsks >= 1, `premise: reached the manifest phase (${r2.pool.end}: ${r2.pool.because})`);
-    assert.equal(r2.pool.end, 'complete', r2.pool.because);
+    assert.equal(r2.pool.end, 'complete', `${r2.pool.end}: ${r2.pool.because}`);
     assert.equal(puts(b).length, before, 'zero PUTs');
     assert.equal(manifestPuts(b).length, mBefore + 1, 'its manifest PUT');
     assert.equal(routes(c2).filter((r) => r === up.GRANT_ROUTE).length, 0, 'zero grants');
@@ -195,7 +195,7 @@ test('C20 end to end: run 1 stores every name once and completes with its manife
     const store3 = [];
     const c3 = relayK(b, r1, { extendForget: [N] });
     const r3 = await take(k, w, t3, c3, {}, { batchBytes: 1, poolStoreBatch: spy(pw.storeBatch, store3), poolRegate: () => ({ go: true, worstCase: { objects: 100, bytes: 2 ** 30 }, weeklyCost: { ...WK } }) });
-    assert.equal(r3.pool.end, 'complete', r3.pool.because);
+    assert.equal(r3.pool.end, 'complete', `${r3.pool.end}: ${r3.pool.because}`);
     assert.ok(store3.length >= 2, 'premise: two storeBatch calls or more');
     for (const s of store3) assert.deepEqual(s[3].demotedBefore, new Set([N]));
     assert.equal(r3.pool.demoted, 1);
@@ -207,11 +207,11 @@ test('C3 the owner: keys under o1/m1 complete; a relay answering under o1/other 
   const k = keys();
   try {
     const r = await take(k, w, await newTable(), relay(b));
-    reached(r); assert.equal(r.pool.end, 'complete', r.pool.because);
+    reached(r); assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     const b2 = await fake.bucket();
     try {
       const r2 = await take(k, w, await newTable(), fake.coordinator(b2, { owner: 'o1/other', epoch: 1 }));
-      assert.equal(r2.pool.end, 'access', r2.pool.because);
+      assert.equal(r2.pool.end, 'access', `${r2.pool.end}: ${r2.pool.because}`);
       assert.match(r2.pool.because, /not under o1\/m1, this run's account/);
       assert.equal(puts(b2).length, 0);
     } finally { await b2.close(); }
@@ -233,7 +233,7 @@ test('C5 the order: statOf and the gate, then the pass, then the re-gate, then p
     t.statOf = (p) => { log.push('statOf'); return realStat.call(t, p); };
     const c = relayK(b, r1, { after: (route) => log.push(route) });
     const r = await take(k, w, t, c, {}, { poolGate: () => { log.push('gate'); return GO(); }, poolRegate: () => { log.push('regate'); return ECHO(); } });
-    reached(r); assert.equal(r.pool.end, 'complete', r.pool.because);
+    reached(r); assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     const i = (x) => log.indexOf(x);
     assert.ok(i('statOf') >= 0 && i('statOf') < i('gate'));
     assert.ok(i('gate') < i(up.EXTEND_ROUTE), 'the gate before the first /extend');
@@ -271,7 +271,7 @@ test('C8 the pass is charged before it is sent: one below the short count ends b
     const c2 = relay(b, { extendRefuseSeq: [{ ok: false, status: 503, because: 'busy' }] });
     const r2 = await take(k, w, t, c2, {}, { poolGate: (v) => { view = v; return GO({ worstCase: { objects: v.extendNames.length, bytes: 2 ** 30 }, remaining: { objects: 100000, bytes: 2 ** 50 } }); } });
     assert.equal(view.extendNames.length, 601, 'premise: 601 short names (600 and the lapsed one)');
-    assert.equal(r2.pool.end, 'weekly', r2.pool.because);
+    assert.equal(r2.pool.end, 'weekly', `${r2.pool.end}: ${r2.pool.because}`);
     assert.equal(r2.pool.charge.objects, 500);
     const sent = c2.calls.filter(([r]) => r === up.EXTEND_ROUTE).map(([, body]) => body.names).flat();
     assert.deepEqual(sent, view.extendNames.slice(0, 500), 'the view\'s extendNames are what the pass sends, in order');
@@ -286,7 +286,7 @@ test('C8 the pass is charged before it is sent: one below the short count ends b
     const wk = { objects: 10, bytes: 0 };
     const c4 = relay(b, { extendRemaining: { objects: wk.objects + 101 - 1, bytes: 2 ** 40 } });
     const r4 = await take(k, w, t, c4, {}, { poolGate: (v) => GO({ worstCase: { objects: v.extendNames.length + 1000, bytes: 2 ** 40 }, weeklyCost: { ...wk }, remaining: { objects: 100000, bytes: 2 ** 50 } }) });
-    assert.equal(r4.pool.end, 'budget', r4.pool.because);
+    assert.equal(r4.pool.end, 'budget', `${r4.pool.end}: ${r4.pool.because}`);
     assert.equal(routes(c4).filter((r) => r === up.EXTEND_ROUTE).length, 1);
   } finally { w.done(); }
 }));
@@ -318,7 +318,7 @@ test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second gr
     const cX = relayK(b, r1, { extendBucket2: true });
     const r = await take(k, w, await mk(), cX);
     assert.equal(routes(cX)[0], up.EXTEND_ROUTE, 'premise: the pass\'s /extend names X first');
-    assert.equal(r.pool.end, 'moved', r.pool.because);
+    assert.equal(r.pool.end, 'moved', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.moved, 'bucket');
     const back = keepOf(b);
     // The manifest grant names bucket2 as well, or the manifest would be otherBucket and the control end moved (c3a2).
@@ -332,7 +332,7 @@ test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second gr
     const cP = relayK(b, r1, { extendBucket2: true });
     const rP = await take(k, w, null, cP, await withX(await mk()));
     assert.equal(routes(cP)[0], up.EXTEND_ROUTE, 'premise: the pass asked /extend');
-    assert.equal(rP.pool.end, 'moved', rP.pool.because);
+    assert.equal(rP.pool.end, 'moved', `${rP.pool.end}: ${rP.pool.because}`);
     assert.equal(rP.pool.moved, 'bucket');
     const rPc = await take(k, w, null, relayK(b, r1), await withX(await mk()));
     reached(rPc); assert.equal(rPc.pool.end, 'complete', `CONTROL: the pass and a grant under the given bucket go on: ${rPc.pool.because}`);
@@ -342,7 +342,7 @@ test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second gr
       const cG = relay(b, { grantBucket: 'bucket2' });
       const rG = await take(k, u, null, cG, await withX(await newTable()));
       assert.equal(routes(cG).includes(up.EXTEND_ROUTE), false, 'premise: no short names, no /extend');
-      assert.equal(rG.pool.end, 'moved', rG.pool.because);
+      assert.equal(rG.pool.end, 'moved', `${rG.pool.end}: ${rG.pool.because}`);
       assert.equal(rG.pool.moved, 'bucket');
       const rGc = await take(k, u, null, relay(b), await withX(await newTable()));
       reached(rGc); assert.equal(rGc.pool.end, 'complete', `CONTROL: a grant under the given bucket goes on: ${rGc.pool.because}`);
@@ -355,7 +355,7 @@ test('C10 the bucket: the pass fixes X and a grant under Y is moved; a second gr
     v.done();
     assert.equal(routes(c2).filter((x) => x === up.GRANT_ROUTE).length, 2);
     assert.equal(calls[1], 1, 'premise: batch 1 made exactly one grant');
-    assert.equal(r2.pool.end, 'moved', r2.pool.because);
+    assert.equal(r2.pool.end, 'moved', `${r2.pool.end}: ${r2.pool.because}`);
     assert.equal(r2.pool.moved, 'bucket');
   } finally { w.done(); }
 }));
@@ -366,7 +366,7 @@ test('C13 a re-gate worst case below the charge plus the first group ends budget
   try {
     const before = puts(b).length;
     const r = await take(k, w, await newTable(), relay(b), {}, { poolRegate: () => ({ go: true, worstCase: { objects: 0, bytes: 0 }, weeklyCost: { ...WK } }) });
-    assert.equal(r.pool.end, 'budget', r.pool.because);
+    assert.equal(r.pool.end, 'budget', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(puts(b).length, before);
     const rc = await take(k, w, await newTable(), relay(b));
     reached(rc); assert.equal(rc.pool.end, 'complete', 'CONTROL');
@@ -391,7 +391,7 @@ test('C14 walk demotion: a kept-stat edit and a skipped row are demoted before t
     const r = await take(k, w, null, cK, poolForm(b, t), { batchBytes: 1,
       poolStoreBatch: async (...a) => { log.push(['store', a[2].map((x) => x.name), a[4] && a[4].charge]); store.push(a); return pw.storeBatch(...a); },
       poolRegate: (v) => { log.push(['regate', v.phase, v.demoted.map((d) => [d.path, d.kind]), v.remaining]); return ECHO(); } });
-    reached(r); assert.equal(r.pool.end, 'complete', r.pool.because);
+    reached(r); assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     const n1 = nameOfFile(k, w, 'a/1.txt'), n2 = nameOfFile(k, w, 'a/2.txt');
     const iR1 = log.findIndex((x) => x[0] === 'regate' && x[2].some((d) => d[0] === 'a/1.txt'));
     const iS1 = log.findIndex((x) => x[0] === 'store' && x[1].includes(n1));
@@ -422,7 +422,7 @@ test('C14 (d) a known-secrets reload between prediction and walk: no masked chan
       return { r, seen };
     };
     const a = await run(SECRETS.concat(['an-unrelated-secret-Pw9-not-in-any-file']));
-    reached(a.r); assert.equal(a.r.pool.end, 'complete', a.r.pool.because);
+    reached(a.r); assert.equal(a.r.pool.end, 'complete', `${a.r.pool.end}: ${a.r.pool.because}`);
     assert.deepEqual(a.seen, [], 'no masked byte changed: nothing demoted');
     const c = await run(SECRETS.concat([secret]));
     assert.deepEqual(c.seen, ['a/holds.txt'], 'the file now masked is demoted');
@@ -450,7 +450,7 @@ test('C14 (e) (f) (g) (h) (i) (k) the walk re-gate: the last full figure, a rais
     const t2 = await mk();
     const seen = [];
     const rE = await take(k, w2, t2, relayK(b, r1, { remainingSeq: [R] }), {}, { batchBytes: 1, poolRegate: (v) => { seen.push(v); return ECHO(); } });
-    reached(rE); assert.equal(rE.pool.end, 'complete', rE.pool.because);
+    reached(rE); assert.equal(rE.pool.end, 'complete', `${rE.pool.end}: ${rE.pool.because}`);
     const walk = seen.filter((v) => v.phase === 'walk');
     assert.equal(walk.length, 1);
     assert.deepEqual(walk[0].remaining, R, '(e) the last full figure, not the free batch\'s null');
@@ -464,7 +464,7 @@ test('C14 (e) (f) (g) (h) (i) (k) the walk re-gate: the last full figure, a rais
     // (f2) weeklyCost equal to the last remaining and worstCase above the charge: budget, though lowLeft alone passes it.
     const c3b = relayK(b, r1, { remainingSeq: [R] });
     const rF2 = await take(k, w2, await mk(), c3b, {}, { batchBytes: 1, poolRegate: (v) => (v.phase === 'walk' ? { go: true, worstCase: { ...WC }, weeklyCost: { objects: R.objects, bytes: 1000 } } : ECHO()) });
-    assert.equal(rF2.pool.end, 'budget', rF2.pool.because);
+    assert.equal(rF2.pool.end, 'budget', `${rF2.pool.end}: ${rF2.pool.because}`);
     assert.equal(routes(c3b).filter((r) => r === up.GRANT_ROUTE).length, 1, '(f2) only batch 1\'s grant');
     reset();
     // (g) go false, (h) a throw: regate; (i) a worst case below the charge plus the next group: budget. No grant for that batch.
@@ -503,7 +503,7 @@ test('C14 (j) the charge a figure was read at is storeBatch\'s; (l) the gate fig
     const store = [];
     const r = await take(k, w, await mk(), c, {}, { batchBytes: 1, poolStoreBatch: async (...a) => { const x = await pw.storeBatch(...a); store.push({ ...a[4].charge }); return x; },
       poolRegate: (v) => { seen.push(v); return ECHO(); } });
-    reached(r); assert.equal(r.pool.end, 'complete', r.pool.because);
+    reached(r); assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     const rs = routes(c);
     assert.ok(rs.indexOf(up.EXTEND_ROUTE) > rs.indexOf(up.GRANT_ROUTE), 'premise: the extend follows the grant');
     const walk = seen.find((v) => v.phase === 'walk');
@@ -674,7 +674,7 @@ test('C29 the pass figure: one below weeklyCost ends budget; an all-free tree at
         poolRegate: () => Object.assign({ go: true, worstCase: { objects: S, bytes: 0 }, weeklyCost: { ...W } }, over), poolStoreBatch: spy(pw.storeBatch, store) });
       assert.equal(routes(cn).filter((x) => x === up.EXTEND_ROUTE).length, 1, `${label}: premise, one /extend`);
       if (label === 'CONTROL') {
-        assert.equal(rn.pool.end, 'budget', rn.pool.because);
+        assert.equal(rn.pool.end, 'budget', `${rn.pool.end}: ${rn.pool.because}`);
         assert.equal(rn.pool.because, snap.MANIFEST_BYTES_WHY, 'CONTROL: the walk passed; the manifest charge ended it');
         assert.equal(rn.manifestAsks, 0);
         assert.ok(store.length >= 1);
@@ -776,7 +776,7 @@ test('C29 between storeBatch calls: a figure one object short after batch 1 stop
         poolStoreBatch: spy(pw.storeBatch, store) });
       assert.equal(store.length, want, `R ${R}: ${r.pool.because}`);
       if (want === 2) reached(r);
-      assert.equal(r.pool.end, want === 1 ? 'budget' : 'complete', r.pool.because);
+      assert.equal(r.pool.end, want === 1 ? 'budget' : 'complete', `${r.pool.end}: ${r.pool.because}`);
     }
   } finally { w.done(); }
 }));
@@ -788,7 +788,7 @@ test('C30 bucketPrefix from failing answers: a failing first batch, and a failin
     const n = nameOfFile(k, w, 'a/1.txt');
     b.script.set(`PUT ${keyOf(n)}`, [[503, {}, ''], [503, {}, ''], [503, {}, ''], [503, {}, '']]);
     const r = await take(k, w, await newTable(), relay(b));
-    assert.equal(r.pool.end, 'weekly', r.pool.because);
+    assert.equal(r.pool.end, 'weekly', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.bucketPrefix, `${new URL(b.base).host}/bucket/`);
     b.script.delete(`PUT ${keyOf(n)}`);
     const r2 = await take(k, w, await newTable(), relay(b), {}, { poolExtendPass: async () => ({ ok: false, end: 'weekly', because: 'x', asked: [], extended: [], demoted: [], bucketPrefix: 'host/X/' }) });
@@ -816,16 +816,16 @@ test('C31 demoted: the pass\'s and the walk\'s demotions are counted once each, 
     assert.ok(lock - Date.now() >= 29 * DAY - 60000 && lock < FLOOR(), 'premise: the short lock is at least LOCK_MIN_MS and below the floor');
     const c = relayK(b, r1, { extendForget: [N1, N2], grantLockMs: (n) => (n === N2 ? lock : null) });
     const r = await take(k, w, await mk(), c);
-    reached(r); assert.equal(r.pool.end, 'complete', r.pool.because);
+    reached(r); assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.demoted, 2);
     reset();
     const r0 = await take(k, w, await primedFrom(r1, t1), relayK(b, r1));
-    reached(r0); assert.equal(r0.pool.end, 'complete', r0.pool.because);   // any early end would answer demoted 0 too
+    reached(r0); assert.equal(r0.pool.end, 'complete', `${r0.pool.end}: ${r0.pool.because}`);   // any early end would answer demoted 0 too
     assert.equal(r0.pool.demoted, 0);
     reset();
     let scans = 0;
     const rt = await take(k, w, await mk(), relayK(b, r1, { extendForget: [N1] }), {}, { scanFile: (p, data) => { scans += 1; if (scans === 2) throw new Error('scan'); return { action: 'store', data }; } });
-    assert.equal(rt.pool.end, 'threw', rt.pool.because);
+    assert.equal(rt.pool.end, 'threw', `${rt.pool.end}: ${rt.pool.because}`);
     assert.equal(rt.pool.demoted, 1, JSON.stringify(rt.pool));
     // (i) and (ii): a failing pass and a failing storeBatch still count what they demoted.
     const ri = await take(k, w, await mk(), relayK(b, r1), {}, { poolExtendPass: async (d, t, names) => ({ ok: false, end: 'weekly', because: 'x', asked: names, extended: [], demoted: [N1], bucketPrefix: null }) });
@@ -894,7 +894,7 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
     const rejectedNow = new Promise((res) => { rejected = res; });
     const cg = relay(b);
     const rg = await take(k, w, await newTable(), cg, { pool: { table: await newTable(), bucket: null, deadlineMs: Date.now() + 5000 } }, { poolGate: () => new Promise((res, rej) => setTimeout(() => { late = true; rej(new Error('the gate answered too late')); rejected(); }, 8000)) });
-    assert.equal(rg.pool.end, 'deadline', rg.pool.because);
+    assert.equal(rg.pool.end, 'deadline', `${rg.pool.end}: ${rg.pool.because}`);
     assert.equal(rg.pool.because, 'the pool gate did not answer before the deadline');
     assert.equal(late, false, 'premise: the run ended before the gate answered');
     await rejectedNow;
@@ -907,7 +907,7 @@ test('C32 moved at every site, and the hooks that never answer', () => at(async 
     let answered = false;
     const rr = await take(k, w, await newTable(), cr, {}, { poolHookMs: 50, poolRegate: () => new Promise((res) => setTimeout(() => { answered = true; res(ECHO()); }, 500)) });
     assert.equal(answered, false, 'the run returned before the re-gate answered');
-    assert.equal(rr.pool.end, 'regate', rr.pool.because);
+    assert.equal(rr.pool.end, 'regate', `${rr.pool.end}: ${rr.pool.because}`);
     assert.equal(routes(cr).filter((x) => x === up.GRANT_ROUTE).length, 0);
     // a gate that moves the clock past the deadline before answering go
     const t1 = await newTable();
@@ -964,7 +964,7 @@ test('C35 (a) (b) (e) (f) storeBatch\'s demotedBefore shape, its last figure, a 
   try {
     const n = nameOfFile(k, w, 'a/1.txt');
     const rf = await take(k, w, await newTable(), relay(b), {}, { poolSeal: (pk, key, piece) => ({ name: 'f'.repeat(64), object: bf.sealNamedChunk(pk, key, piece).object }) });
-    assert.equal(rf.pool.end, 'weekly', rf.pool.because);
+    assert.equal(rf.pool.end, 'weekly', `${rf.pool.end}: ${rf.pool.because}`);
     assert.equal(puts(b).filter(([, key]) => key === keyOf(n)).length, 0);
   } finally { w.done(); }
 }));
@@ -1012,9 +1012,13 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     reached(r);
     assert.ok(count(c, up.MANIFEST_POOL_ROUTE) >= 1, 'premise: the list was asked');
     assert.equal(r.manifestAsks, 1);
-    assert.equal(r.ok, true, r.pool.because);
-    assert.equal(r.pool.end, 'complete', r.pool.because);
+    assert.equal(r.ok, true, `${r.pool.end}: ${r.pool.because}`);
+    assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.fallThrough, false);
+    // D9: the ok answer's counts are a stored snapshot's (the files counted before step 7 released them).
+    assert.equal(r.files, 2, 'the answer counts its two files');
+    assert.equal(r.skipped, 0);
+    assert.deepEqual(r.skippedList, []);
     const grants = bodiesOf(c, up.MANIFEST_ROUTE);
     assert.equal(grants.length, 1);
     assert.equal(grants[0].pool_count, 3);
@@ -1051,7 +1055,7 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     const mkid = snap.memberKeyIdOf(k.member.pk);
     const ci = relay(b);
     const rc = await take(k, w, await newTable(), ci, { index: new Map([[names[0], { key: `o1/m1/1/${PERIOD}/kW`, lockedUntilMs: FLOOR(), memberKeyId: mkid }]]), bucket: 'bucket/' }, { scanFile: storeAll });
-    reached(rc); assert.equal(rc.pool.end, 'complete', rc.pool.because);
+    reached(rc); assert.equal(rc.pool.end, 'complete', `${rc.pool.end}: ${rc.pool.because}`);
     const oc = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, chunksOf.get(rc).bytes);
     assert.equal(oc.objects[names[0]], keyOf(names[0]), 'the pool key, not the index entry');
   } finally { w.done(); }
@@ -1081,7 +1085,7 @@ test('c3a C3 the floor: a manifest lock one second past the lowest PROVED lock e
     const rec = chunksOf.get(r);
     assert.deepEqual(rec.chunks.map((x) => x.key).sort(), Object.keys(storedOf(p.r1)).map(keyOf).sort(), 'uploadManifest got every stored chunk');
     assert.equal(Math.min(...rec.chunks.map((x) => x.lockedUntilMs)), FLOOR(), 'its floor is the lowest PROVED lock');
-    assert.equal(r.pool.end, 'weekly', r.pool.because);
+    assert.equal(r.pool.end, 'weekly', `${r.pool.end}: ${r.pool.because}`);
     assert.match(r.pool.because, /past the earliest chunk it names/);
     // C13's fall-through arm: a manifest asked and not stored drops the kept sealed hash.
     const period = { label: PERIOD, bucket: 'bucket/', index: new Map(), sealed: 'a'.repeat(64) };
@@ -1089,7 +1093,7 @@ test('c3a C3 the floor: a manifest lock one second past the lowest PROVED lock e
     assert.equal(Object.hasOwn(fell, 'sealed'), false, 'C13: sealed dropped over a fall-through that asked');
     // CONTROL: the lock at the lowest PROVED lock completes.
     const cc = relayK(b, p.r1, { manifestLockMs: FLOOR() });
-    const rc = await take(k, w, null, cc, poolForm(b, await primedFrom(p.r1, (await (async () => p.t)()), (name) => (name === p.lowest ? FLOOR() : FLOOR() + DAY))));
+    const rc = await take(k, w, null, cc, poolForm(b, await primedFrom(p.r1, p.t, (name) => (name === p.lowest ? FLOOR() : FLOOR() + DAY))));
     reached(rc); assert.equal(rc.pool.end, 'complete', `CONTROL: ${rc.pool.because}`);
     // C13 over the ok answer: sealed is the pool hash; the index and bucket stay.
     const ok = bs.withRun({ periods: [period] }, period, rc).periods[0];
@@ -1124,7 +1128,7 @@ test('c3a C5 pending: recorded once after the manifest PUT and before the list; 
     };
     const a = await arm({});
     reached(a.r); assert.ok(count(a.c, up.MANIFEST_POOL_ROUTE) >= 1, 'premise: the list was asked');
-    assert.equal(a.r.pool.end, 'complete', a.r.pool.because);
+    assert.equal(a.r.pool.end, 'complete', `${a.r.pool.end}: ${a.r.pool.because}`);
     assert.deepEqual(shape(a.log), ['record', null, null]);
     recOk(a);
     for (const [label, refuse, end] of [['abandon', refusalOf(409, 'backup_pool_budget'), 'abandon'], ['transient', refusalOf(503), 'weekly']]) {
@@ -1148,7 +1152,7 @@ test('c3a C5 pending: recorded once after the manifest PUT and before the list; 
     const r = await take(k, w, t, c);
     reached(r);
     assert.equal(manifestPuts(b).length, puts0 + 1, 'premise: the manifest PUT was sent (and refused)');
-    assert.equal(r.pool.end, 'weekly', r.pool.because);
+    assert.equal(r.pool.end, 'weekly', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(log.pending.filter((x) => x.rec).length, 0, 'never a record');
   } finally { w.done(); }
 }));
@@ -1161,7 +1165,7 @@ test('c3a C6b and C8b\'s forced-pass arms: the stale rule through takeSnapshot o
   try {
     const t1 = await newTable();
     const r1 = await take(k, w, t1, relay(b, { remaining: { objects: 100000, bytes: 2 ** 45 } }), {}, budget({ objects: 2000, bytes: 2 ** 30 }, WK, { objects: 100000, bytes: 2 ** 50 }));
-    assert.equal(r1.pool.end, 'complete', r1.pool.because);
+    assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.equal(Object.keys(storedOf(r1)).length, 1800, 'premise: 1,800 names stored');
     const later = (wc) => budget({ objects: wc, bytes: 2 ** 30 }, WK, { objects: 100000, bytes: 2 ** 50 });
     const XR = { objects: 100000, bytes: 2 ** 45 };
@@ -1177,12 +1181,12 @@ test('c3a C6b and C8b\'s forced-pass arms: the stale rule through takeSnapshot o
     // The no-stale run, then the stale one.
     const n0 = await run({});
     reached(n0.r); assert.equal(count(n0.c, up.MANIFEST_POOL_ROUTE), 2); assert.equal(count(n0.c, up.EXTEND_ROUTE), 0);
-    assert.equal(n0.r.pool.end, 'complete', n0.r.pool.because);
+    assert.equal(n0.r.pool.end, 'complete', `${n0.r.pool.end}: ${n0.r.pool.because}`);
     const batch2 = bodiesOf(n0.c, up.MANIFEST_POOL_ROUTE)[1].names;
     assert.equal(batch2.length, 900);
     const st = await run({ staleOnce: 2 });
     reached(st.r); assert.equal(count(st.c, up.MANIFEST_POOL_ROUTE), 3); assert.equal(count(st.c, up.EXTEND_ROUTE), 2);
-    assert.equal(st.r.pool.end, 'complete', st.r.pool.because);
+    assert.equal(st.r.pool.end, 'complete', `${st.r.pool.end}: ${st.r.pool.because}`);
     assert.equal(st.r.pool.charge.objects - n0.r.pool.charge.objects, 900, 'the forced pass is charged');
     assert.deepEqual(bodiesOf(st.c, up.EXTEND_ROUTE).flatMap((x) => x.names).sort(), [...batch2].sort(), 'the /extend calls carry batch 2');
     // One name unknown in the forced pass: abandon, that name demoted, no stat written.
@@ -1190,17 +1194,17 @@ test('c3a C6b and C8b\'s forced-pass arms: the stale rule through takeSnapshot o
     const ab = await run({ staleOnce: 2, gone: new Set([N]) }, 1000, true);
     assert.equal(count(ab.c, up.MANIFEST_POOL_ROUTE), 2, `premise: (${ab.r.pool.end}: ${ab.r.pool.because})`); assert.equal(count(ab.c, up.EXTEND_ROUTE), 2);
     assert.deepEqual(ab.unknown, [N]);
-    assert.equal(ab.r.pool.end, 'abandon', ab.r.pool.because);
+    assert.equal(ab.r.pool.end, 'abandon', `${ab.r.pool.end}: ${ab.r.pool.because}`);
     assert.equal(ab.r.pool.demoted, 1, 'the caller joined the list\'s demotion');
     assert.equal(ab.log.stats.length, 0, 'no setStat');
     // C8b: the forced pass's moved, access and budget ends.
     const mv = await run({ staleOnce: 2, extendBucket2: true });
     assert.equal(count(mv.c, up.MANIFEST_POOL_ROUTE), 2, `premise: (${mv.r.pool.end}: ${mv.r.pool.because})`); assert.equal(count(mv.c, up.EXTEND_ROUTE), 1);
-    assert.equal(mv.r.pool.end, 'moved', mv.r.pool.because);
+    assert.equal(mv.r.pool.end, 'moved', `${mv.r.pool.end}: ${mv.r.pool.because}`);
     assert.equal(mv.r.pool.moved, 'bucket');
     const ac = await run({ staleOnce: 2, extendRefuseSeq: [refusalOf(403)] });
     assert.equal(count(ac.c, up.MANIFEST_POOL_ROUTE), 2, `premise: (${ac.r.pool.end}: ${ac.r.pool.because})`); assert.equal(count(ac.c, up.EXTEND_ROUTE), 1);
-    assert.equal(ac.r.pool.end, 'access', ac.r.pool.because);
+    assert.equal(ac.r.pool.end, 'access', `${ac.r.pool.end}: ${ac.r.pool.because}`);
     const bu = await run({ staleOnce: 2 }, 899);
     assert.equal(count(bu.c, up.MANIFEST_POOL_ROUTE), 2, `premise: (${bu.r.pool.end}: ${bu.r.pool.because})`); assert.equal(count(bu.c, up.EXTEND_ROUTE), 0);
     assert.equal(bu.r.pool.end, 'budget');
@@ -1259,9 +1263,10 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     const LISTS = "refused: this period's pool lists are used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)";
     const MANIFESTS = "refused: this period's manifests are used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)";
     const rows = [
-      ['pool lists 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', LISTS) } }, 'poolLists'],
+      ['pool lists 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', LISTS) } }, 'poolLists', (r) => assert.equal(r.pool.code, 'backup_quota', 'pool lists 429: the code')],
       ['manifests 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', MANIFESTS) } }, 'weekly'],
-      ['backup_pool_off', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(403, 'backup_pool_off', 'the pool is off') } }, 'poolOff'],
+      ['backup_pool_off', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(403, 'backup_pool_off', 'the pool is off') } }, 'poolOff', (r) => assert.equal(r.pool.code, 'backup_pool_off', 'backup_pool_off: the code')],
+      ['member', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(403, 'backup_not_member', 'not a member') } }, 'member', (r) => assert.equal(r.pool.code, 'backup_not_member', 'member: the code')],
       ['otherBucket', { manifestBucket: 'bucket2' }, 'moved', (r) => assert.equal(r.pool.moved, 'bucket')],
       ['otherEpoch', { manifestEpoch: 2 }, 'moved', (r) => assert.equal(r.pool.moved, 'epoch')],
     ];
@@ -1277,7 +1282,7 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     b.script.set(`PUT o1/m1/1/${PERIOD}/manifest-${b.manifestSeq + 1}`, [DENIED]);
     const rp = await take(k, w, await newTable(), relay(b));
     reached(rp);
-    assert.equal(rp.pool.end, 'weekly', rp.pool.because);
+    assert.equal(rp.pool.end, 'weekly', `${rp.pool.end}: ${rp.pool.because}`);
     assert.match(rp.pool.because, /could not be uploaded/);
     // outlastsChunks after a boundary: the clock moves a week only after the real call answered.
     reset();
@@ -1292,7 +1297,7 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     };
     const rb = await boundary(true);
     assert.equal(rb.manifestAsks, 1, `premise: reached the manifest phase (${rb.pool.end}: ${rb.pool.because})`);
-    assert.equal(rb.pool.end, 'newPeriod', rb.pool.because);
+    assert.equal(rb.pool.end, 'newPeriod', `${rb.pool.end}: ${rb.pool.because}`);
     assert.equal(rb.pool.newPeriod, true);
     const rbc = await boundary(false);
     assert.equal(rbc.manifestAsks, 1);
@@ -1312,7 +1317,7 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     const c = relay(b);
     const log = spyTable(t1, c, b);
     const r1 = await take(k, w, t1, c);
-    reached(r1); assert.equal(r1.pool.end, 'complete', r1.pool.because);
+    reached(r1); assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.equal(Object.keys(storedOf(r1)).length, 2, 'premise: two names');
     const lastList = routes(c).lastIndexOf(up.MANIFEST_POOL_ROUTE) + 1;
     assert.equal(log.names.length, 1);
@@ -1324,13 +1329,16 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     const t2 = await pt.loadTable(org, member, blk);
     let rows = null;
     const r2 = await take(k, w, null, relayK(b, r1), poolForm(b, t2), { poolGate: (v) => { rows = v.predictions; return GO(); } });
-    reached(r2); assert.equal(r2.pool.end, 'complete', r2.pool.because);
+    reached(r2); assert.equal(r2.pool.end, 'complete', `${r2.pool.end}: ${r2.pool.because}`);
     assert.equal(rows.length, 2);
     assert.ok(rows.every((x) => x.predicted === true), 'a second identical run predicts every file');
-    // statEntriesDropped: the names are written, no stats; still ok.
+    // statEntriesDropped: the names are written, no stats; still ok. Only the second file throws, so the first file's
+    // entry is already in state.statEntries when the flag is set: the flag, not an empty array, must keep it out.
     const arm = async (deps, table) => { reset(); const t = table || await newTable(); const cc = relay(b); const lg = spyTable(t, cc, b); const r = await take(k, w, t, cc, {}, deps); return { r, lg, t }; };
-    const d = await arm({ entryHook: () => { throw new Error('x'); } });
-    reached(d.r); assert.equal(d.r.pool.end, 'complete', d.r.pool.because);
+    const hooked = [];
+    const d = await arm({ entryHook: (f) => { hooked.push(f.path); if (f.path === 'a/2.txt') throw new Error('x'); } });
+    reached(d.r); assert.equal(d.r.pool.end, 'complete', `${d.r.pool.end}: ${d.r.pool.because}`);
+    assert.deepEqual(hooked, ['a/1.txt', 'a/2.txt'], 'premise: the first file was entered before the second threw');
     assert.equal(d.r.statEntriesDropped, true, 'premise: the entries were dropped');
     assert.equal(d.lg.names.length, 1);
     assert.equal(d.lg.stats.length, 0);
@@ -1339,19 +1347,19 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     tt.setStat = () => { throw new Error('setStat'); };
     reset();
     const rt = await take(k, w, tt, relay(b));
-    reached(rt); assert.equal(rt.ok, true, rt.pool.because);
+    reached(rt); assert.equal(rt.ok, true, `${rt.pool.end}: ${rt.pool.because}`);
     assert.equal(rt.pool.statsWritten, false);
     // A listed file with a changed stat and no new entry loses its old entry; an unchanged one keeps it.
     reset();
     const t3 = await newTable();
     const r3 = await take(k, w, t3, relay(b));
-    reached(r3); assert.equal(r3.pool.end, 'complete', r3.pool.because);
+    reached(r3); assert.equal(r3.pool.end, 'complete', `${r3.pool.end}: ${r3.pool.because}`);
     const old2 = t3.statOf('a/2.txt');
     assert.ok(t3.statOf('a/1.txt') && old2, 'premise: both entries written');
     const later = new Date(Date.now() - 3600 * 1000);
     fs.utimesSync(path.join(w.root, 'a/1.txt'), later, later);
     const r4 = await take(k, w, null, relayK(b, r3), poolForm(b, t3), { statClock: () => 0 });
-    reached(r4); assert.equal(r4.pool.end, 'complete', r4.pool.because);
+    reached(r4); assert.equal(r4.pool.end, 'complete', `${r4.pool.end}: ${r4.pool.because}`);
     assert.equal(r4.statEntries.filter((e) => e.path === 'a/1.txt').length, 0, 'premise: no new entry for a/1.txt');
     assert.equal(t3.statOf('a/1.txt'), null, 'the changed file lost its entry');
     assert.deepEqual(t3.statOf('a/2.txt'), old2, 'the unchanged file kept its entry');
