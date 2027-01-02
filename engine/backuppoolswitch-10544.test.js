@@ -1,8 +1,8 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10544 poolswitch d1 (plan .claude/plans/poolswitch-10544.md section 7): the new module's own parts. S4 the
-   probe over the shared fake relay, S3's otherEpoch answer of the probe itself, S9's round trips through the real state write, S11's constant, S14 the gate and
-   re-gate arithmetic. Nothing leaves the machine. */
+   probe over the shared fake relay, S3's otherEpoch answer of the probe itself and its two name-unknown checks, S9's round trips through the real state write and
+   the precheck sealed rule, S11's constant and rotate's repeated period, S14 the gate and re-gate arithmetic. Nothing leaves the machine. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -269,4 +269,34 @@ test('S3 the probe answers otherEpoch for an /extend answer in another epoch, an
   const ok = await ps.probe(same.macRequest, { owner: 'o1/m1', epoch: '1', bucket: null });
   assert.equal(ok.admit, true, 'CONTROL: the run\'s own epoch admits');
   assert.deepEqual(same.calls, [up.EXTEND_ROUTE, up.POOL_HEAD_ROUTE]);
+});
+
+/* ---- the probe's "name unknown" checks, over stubbed asks (code round 2 NIT 2) ---- */
+test('S3 the probe answers weekly when /extend or pool-head does not list its name unknown; both listing it admits (the control)', async () => {
+  const realExtend = up.askExtend, realHead = up.askPoolHead;
+  const extendOk = (unknownIt) => async (m, names) => ({ ok: true, remaining: { objects: 10, bytes: 10 }, period: L, unknown: new Set(unknownIt ? names : []), extensions: new Map() });
+  const headOk = (unknownIt) => async (m, names) => ({ ok: true, heads: unknownIt ? new Map() : new Map([[names[0], { key: 'k', url: 'u' }]]), unknown: new Set(unknownIt ? names : []) });
+  const arm = async (ext, head) => { up.askExtend = ext; up.askPoolHead = head; try { return await ps.probe(async () => { throw new Error('no route'); }, { owner: 'o1/m1', epoch: '1', bucket: null }); } finally { up.askExtend = realExtend; up.askPoolHead = realHead; } };
+  let heads = 0;
+  const countingHead = (unknownIt) => async (...a) => { heads += 1; return headOk(unknownIt)(...a); };
+  const x = await arm(extendOk(false), countingHead(true));
+  assert.equal(x.weekly, true); assert.equal(x.because, 'the extend probe did not answer its name unknown');
+  assert.equal(heads, 0, 'no pool-head after an /extend that did not list the name unknown');
+  const h = await arm(extendOk(true), headOk(false));
+  assert.equal(h.weekly, true); assert.equal(h.because, 'the pool-head probe did not answer its name unknown');
+  const ok = await arm(extendOk(true), headOk(true));
+  assert.equal(ok.admit, true, 'CONTROL: both list the name unknown');
+});
+
+/* ---- two backstops no run reaches (code round 2 NIT 4) ---- */
+test('S11 rotate in a period already rotated: the period listed once, and no breaker from itself', () => {
+  const r = ps.rotate(base({ rotations: [L] }), { period: L, nowMs: NOW });
+  assert.deepEqual(r.rotations, [L]);
+  assert.equal(r.poolOffUntil, null, 'the period itself is not another rotation');
+  const c = ps.rotate(base({ rotations: ['2026-W39'] }), { period: L, nowMs: NOW });
+  assert.equal(c.poolOffUntil, NOW + 28 * DAY, 'CONTROL: another period inside 8 weeks trips the breaker');
+});
+test('S9 a precheck answer with demoted names keeps sealed; a failed one deletes it (the control)', () => {
+  assert.equal(ps.endedBlock(base(), { period: L, end: 'precheck', answer: apOf({ demoted: 2 }), nowMs: NOW }).deleteSealed, false);
+  assert.equal(ps.endedBlock(base(), { period: L, end: 'failed', answer: apOf({ demoted: 2 }), nowMs: NOW }).deleteSealed, true, 'CONTROL');
 });
