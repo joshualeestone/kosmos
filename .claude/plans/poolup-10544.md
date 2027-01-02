@@ -33,7 +33,7 @@ Three properties carry it:
   request sets askedAt, so this slice adds an explicit fall-through flag that skips ONLY the 4-hour pacing, never the
   40 cap or the reservation of 4, and only when the count read before the pool run left room for both, 2c; the
   fallback RE-READS the period record (forPeriod on the state after the pool run's own write, never the pool run's
-  copy), so its reservation and final write start from a count that includes the pool run's requests, review 23), and the rest of the period is weekly-mode, said once. Pool mode is admitted
+  copy), so its reservation and final write start from a count that includes the pool run's requests, review 23), and the rest of the period is weekly-mode, recorded in the state file, not said (poolswitch D7). Pool mode is admitted
   only when the weekly fallback is guaranteed to fit after it (2e), so the pool's own spend can never cost a period its
   backup. The pool's only stop is today's own (overAllowance), never a stop of its
   own making. The failed pool run's extends and uploads stay spent; 2e reserves room for them before the run starts. Its pending
@@ -118,13 +118,15 @@ changed member key both sets ROTATION OWED and makes forEpoch's new block read M
 ROTATION OWED is a rotation trigger (below), carried out at the start of 2d. Its sources, the whole list: an UNKNOWN
 reading; a table load whose body fails to PARSE or validate (not a deadline, and not a read error such as EMFILE or
 EIO, which are caught failures: a laptop asleep or a busy disk discards nothing), set in the same write that records
-that run's weekly mark, or in a fill, in the write that ends it (which exists even when no run mark was written); the seal cap (below); a member key id that differs within an epoch (below); and a pool block
+that run's weekly mark, or in a fill, in the write that ends it (which exists even when no run mark was written); a table load that throws
+mismatch (the header changed between the reading and the load; poolswitch D11); a table load that throws toolarge, at
+the caller's byte cap or past one read or one string (no later load can succeed; poolswitch D12); the seal cap (below); a member key id that differs within an epoch (below); and a pool block
 field that does not validate (section 1).
 NAME TABLE, its own file (mode 0600; older builds never touch it). A header names its namingKeyId, epoch and
 memberKeyId; a header that does not match the state file's block is handled by the table readings above (MOVED, STRAY or MISMATCH), never read as a table. The new key is written to the
 state file BEFORE a new table is started. Body: an append-only journal, every append on a fresh line (a torn last line
-is dropped; a CANDIDATE append is flushed to disk before its PUT), compacted atomically (temp file, then rename); in a pool run or a fill every
-5 minutes and at the end, BEFORE the state file records the run's completed manifest; in a weekly run only after that
+is dropped; a CANDIDATE append is flushed to disk before its PUT), compacted atomically (temp file, then rename); in a pool run, at its successful end only (poolswitch D4); in a fill every
+5 minutes and at the end (d3 decides); BEFORE the state file records the run's completed manifest; in a weekly run only after that
 record (below). Per name (raw 32 bytes):
 - CANDIDATE { seals: up to 4 of { md5, size, period written } }: a seal is APPENDED just before each PUT of that name
   (never per batch, never replacing an earlier seal, and never twice: a retry or regrant of the same sealed bytes
@@ -220,9 +222,9 @@ ID (review 24), since the
 relay counts one allowance per account and period, not per epoch (take_quota is keyed by period); the copied block
 is written with every field present, so it never reads UNKNOWN. CIRCUIT BREAKER: every PUT 200's ETag is compared with its seal's MD5 (the premise of P2,
 checked on every upload, not only by the drill); a mismatch leaves that name a CANDIDATE, ends the run (falling
-through to weekly, P4) and turns the pool off for 7 days, said once. ROTATION
+through to weekly, P4) and turns the pool off for 7 days, recorded in the state file, not said (poolswitch D7). ROTATION
 HISTORY keeps the periods of the last 8 periods' rotations; a second rotation within any 8 periods (consecutive ones
-included) turns the pool off for 28 days, said once; the rule is judged only when a rotation happens, never at the gate (churn near the seal cap rotates slowly, and must not recur
+included) turns the pool off for 28 days, recorded in the state file, not said (poolswitch D7); the rule is judged only when a rotation happens, never at the gate (churn near the seal cap rotates slowly, and must not recur
 unseen). The circuit breaker needs putOne to return the 200's ETag header
 (today it cancels the body and returns none, backupupload.js:357). After a
 rotation the rest of the period is weekly-mode (P4); the full upload under the new key happens in the next period.
@@ -277,23 +279,24 @@ c. #12032's rules, with the probe's period, which must EQUAL periodOf(now()) (#1
 d. Listing as today. PREDICTION: every listed file whose stat and scan key match the stat cache predicts its cached names (UNKNOWN
    names predict nothing and the file is unpredicted; SKIPPED predicts no chunks).
 e. The gate. TODAY'S PRE-CHECK, unchanged, in its own units (for a company, chunksMax and the byte bound,
-   backupsnapshot.js:886-919; for a plan, file bytes and average chunk counts, :895), decides as it does today; the pool
-   only REMOVES cost from it: a file all of whose predicted names are PROVED with a lock that has not passed costs one
-   object per short-lock name and no bytes, instead of today's cost for that file. Every other file (CANDIDATE names,
-   lapsed locks, unpredicted) costs exactly what it costs today. POOL MODE is then decided in the RELAY'S units
+   backupsnapshot.js:886-919; for a plan, file bytes and average chunk counts, :895), decides as it does today, with
+   no pool discount (poolswitch section 2: the discounted pre-check is dropped from d, and c2c's undiscounted
+   pre-check stands, poolmode D2). POOL MODE is then decided in the RELAY'S units
    (objects and sealed bytes), the same for a plan and a company: a file's upper bound is chunksMax(f, maxFile)
    objects and sealedMax(2 * size) + chunksMax * 4148 bytes (the shape of backupsnapshot.js:916, used here for both
    kinds; a plan's pre-check uses averages, :889-895, so it is not a bound). The pool run's WORST CASE is: for each
    file, its upper bound if not all PROVED, else one object per short-lock name; plus one object per listed name for
-   the stale re-extend (5); plus MAX_REGRANTS + 1 = 4 times the MANIFEST BOUND (each re-grant is charged). The manifest bound is
+   the stale re-extend (5); plus 8 times the MANIFEST BOUND, 2 x (MAX_REGRANTS + 1), each re-grant charged and each
+   replayed delivery charged twice (poolswitch D5, as poolseal :878 asks). The manifest bound is
    worked out from the listing, never the JSON budget (0.8 x 192 MiB for a plan, backupsnapshot.js:96, backupupload.js:82,
    would make four of them about 640 MB), in the shape of today's cost().manifest (:851): 1024 fixed bytes, plus for
    each listed file its entryBytes and the per-chunk key charge for its predicted or upper-bound chunk count, plus the
    entryBytes of every listed skip record (:878, up to MAX_SKIPPED 100000 at :97) and a redaction-record allowance per
    file, all sealed (sealedMax). TODAY'S FULL WEEKLY COST is, per file, its KNOWN cost when
    its stat and scan key match the stat cache (the entry's chunk count in objects and its sealed bytes: chunking is content-defined and a seal's size depends only on its plaintext's length, so a re-seal under a
-   week key costs the same), else its upper bound; plus MAX_REGRANTS + 1 = 4 times the same manifest bound (the relay charges each grant's size,
-   backup.rs:1380-1393, and the fallback's uploadManifest may ask four times). (Review 16: the upper bound alone is about 8 times
+   week key costs the same), else its upper bound; plus 8 times the same manifest bound, at the weekly key length (the
+   relay charges each grant's size, backup.rs:1380-1393, the fallback's uploadManifest may ask four times, and a
+   replayed delivery is reserved twice; poolswitch D5 and 4.6). (Review 16: the upper bound alone is about 8 times
    the real chunk count and 2.26 times the bytes, and shut most trees out.) Residual, stated: a file edited with its
    stat kept (already a residual in section 3) can cost its fallback a little more than known; then the relay's 429
    refuses the fallback and that period's backup waits (the one place P4 rests on a residual, stated here). POOL MODE only if: worst case + full weekly cost both fit in the probe's `remaining` (#1178); else weekly
@@ -357,7 +360,7 @@ re-extends and the manifest grant), which 2e's worst case reserved; each pool gr
 too, and a `remaining` below the full weekly cost ends the run and falls through.
 Any of these endings makes the rest of the period weekly-mode (P4). THE ACCESS RULE, stated once: accessFaultSince set
 in one period and an access fault again in ANY LATER period before a clean pool run (from a pool run or a fill) turns the pool
-off for 7 days, said to the person once, as overAllowance is said today. A clean pool run clears accessFaultSince.
+off for 7 days, recorded in the state file, not said (poolswitch D7). A clean pool run clears accessFaultSince.
 WALK (reads every listed file, as today; prediction never replaces reading). For each chunk name:
 - PROVED with a lock at or after the manifest lock: listed. Nothing spent.
 - PROVED with a shorter lock (predicted wrongly, or a returning chunk): an in-walk extend, batched at most 16 names with
@@ -481,7 +484,7 @@ e. Drill on a staging relay with the pool on (needs-event): ETag equals content-
   weekly, exactly today's pre-check, with nothing spent on the pool. Known-cost gating: an unchanged tree at 70 percent
   of the byte allowance is admitted once all PROVED; the same tree with its upper bound is not.
 - Extend-pass outcomes, both arms; one failed pool run falls through to weekly in the same tick (P4); an access fault in two periods turns the pool off
-  for 7 days and says so.
+  for 7 days, recorded in the state file (no check of a say: poolswitch D7).
 - Pending manifest: saved after its PUT's 200, never before; resumes after lastRecordedBatch within its run; stale with
   an unknown name drops it; budget abandons; replayed re-signs; a transient abandons it and the next run is weekly.
 - Fill pass: a tree at 60 percent of the allowance runs weekly in period 1, fills within the budget after it, and runs

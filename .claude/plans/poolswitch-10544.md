@@ -9,7 +9,8 @@ folded 2027-01-02 (06:45 CST): section 16. Review round 7 folded 2027-01-02 (06:
 folded 2027-01-02 (07:05 CST): section 18. Review round 9 folded 2027-01-02 (07:10 CST): section 19. Review round
 10 folded 2027-01-02 (07:20 CST): section 20. Review round 11 folded 2027-01-02 (07:29 CST): section 21. Review round
 12 folded 2027-01-02 (07:37 CST): section 22. Review round 13 folded 2027-01-02 (07:51 CST, the fold commit's
-time): section 23. Review round 14 folded 2027-01-02 (08:02 CST): section 24. Review round 15 folded 2027-01-02 (08:16 CST): section 25.
+time): section 23. Review round 14 folded 2027-01-02 (08:02 CST): section 24. Review round 15 folded 2027-01-02 (08:16 CST): section 25. Review round 16 folded 2027-01-02 (08:28 CST): section 26.
+Review round 17 folded 2027-01-02 (09:04 CST): section 27. Corrections from d1's implementation (09:04 CST): section 28.
 
 ## 0. The call in one paragraph
 
@@ -239,7 +240,7 @@ so in place, "(in part: ...)", naming what holds the rest (review 15 N1).
   are another thing.) The parent's "a Sunday test pins it": no c-slice test found pins the pool run's manifest lock
   on a Sunday. The nearest is backupsnapshot.test.js:1323, a weekly take just past Monday with a neighbouring context
   period, which pins manifestLockAt(tCtx) for the weekly index only. So this item is covered by no slice found,
-  stated here rather than assumed to be c's. "each outcome" and
+  stated here rather than assumed to be c's, and it has an owner in section 8 (d4, review 17 N1). "each outcome" and
   "the tunnel text stubbed with a control route": S3.
 - :541-547: "a run crossing Monday ends as newPeriod": the ending is the snapshot's (c); the fallback's period after
   it is d's, S19. "a lasting access fault falls through to weekly in the same tick": S9's access rows (two takes). "a
@@ -250,7 +251,9 @@ so in place, "(in part: ...)", naming what holds the rest (review 15 N1).
   which locks have lapsed is predict's, c). "one failed pool run makes the rest of the period weekly (P4)": S9 (every
   fall-through row marks the label) with S5 (a marked label never probes), and S9's precheck tooLarge arm runs that
   second run. The rest of :541-547 (two killed runs, a transient HEAD, a Sunday run, a HEAD-proved name, an evicted
-  name, the ETag breaker, one upload and one extend per name) is c's.
+  name, the ETag breaker, one upload and one extend per name) is c's. For "a Sunday run" no c-slice test that runs on a
+  Sunday was found; the nearest is backupsnapshot-poolmode2-10544.test.js:1108 (floorPrimed, one name PROVED at the
+  floor itself), a boundary row, not a Sunday (review 17 N1); its owner is section 8's d4 line.
 - The Mutants bullet (:548-550): every named mutant is c's (the walk, 412, the seal, the list); none is d's.
 - d2's: "a weekly-only tree has known costs", "a throwing table in a weekly run leaves the backup complete", "a skewed
   run writes no WEEKLY-TABLE mark", "an unchanged weekly run writes its stat entries after its final state write"
@@ -302,8 +305,9 @@ pure block transitions (what each ending does to the pool block). What it requir
 backupupload for askExtend and askPoolHead (the probe); backupsnapshot for the five gate exports (4.6) and periodOf;
 backuppoolwalk for periodEndMs (backuppoolwalk.js:80, exported at :400; the breaker test in `rotate`); backupkeys for
 newNamingKey and namingKeyId (backupkeys.js:106, :113, exported at :284-285; `rotate`'s new key and the tableKeyId
-value). Not backuppooltable: every table FILE call is backuprun's, through `deps.poolTable` (below, D8). Not
-backuppoolextend: roomLeft is not re-implemented, the snapshot already applies it (backupsnapshot.js:894-909). It is
+value); backuppoolextend for roomLeft, which the gate and re-gate closures call (4.6; section 28 d1-1 corrects the
+earlier "not backuppoolextend"). Not backuppooltable: every table FILE call is backuprun's, through `deps.poolTable`
+(below, D8). It is
 not a SCAN_RULES module and backupsnapshot does not require it, so the fresh-process load test
 (backupsnapshot-statentries2-10544.test.js) does not change. The SOURCE HASH does change once with d1 (review 4 N4):
 d1 edits engine/backupsnapshot.js (the five exports, 4.6), and `backupsnapshot` is in SCAN_RULES_MODULES
@@ -875,7 +879,9 @@ nothing (D4): the file it failed to replace is the journal this run just loaded,
   of the whole tree (4.6), so a held pair puts that map into the fallback's peak exactly as a held table would. No
   closure, deps object or `ref` field keeps any of the five (the table, the pool input, the pool answer, the gate pair,
   the pool take's deps): the `deps.poolTable` wrapper and the pool take's deps are built per call, and the fallback's
-  snapshotDeps (backuprun.js:192-197) never sees them. Check: S21 (WeakRefs on the table, on the answer's
+  snapshotDeps (backuprun.js:192-197) never sees them. AS BUILT (section 28 d1-2): the pool run is one function,
+  `poolRun`, whose frame returns before the fallback; it returns only `{ fellThrough, end, grantedPeriod }`, so the
+  five are that frame's locals and nothing is set to null. Check: S21 (WeakRefs on the table, on the answer's
   `statEntries`, on the gate pair's two closures and on the pool take's deps object, each observed released inside
   the fallback's take after a forced gc), with a mutant per holder. If d2 later reuses the pool run's
   table for the fallback's weekly compaction, that reuse holds it across the take, and d2 re-measures section 6 step
@@ -1105,9 +1111,11 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   `period` is admitted and 2c then reads it as unlike the label (both null-period arms red: the observer reads
   true); the tunnel text matched without its route (both
   control arms red); "with no backup_off code" dropped from the 404 rule (both backup_off arms red).
-- **S4 The probe spends nothing.** Over two runs: every probe name is unknown, is 64 hex, and the two differ; the bucket
-  got no PUT and the coordinator no grant from the probe. Premise: both runs reached the probe (log). Mutant: a fixed
-  probe name: red.
+- **S4 The probe spends nothing** (backuppoolswitch-10544.test.js; review 17 N4). `probe()` alone, twice, over poolfake
+  (through backuprun, run 2 would be paced or refused by the mark, 4.2): each probe's calls hold exactly one /extend
+  and one pool-head and no grant route; every probe name is unknown, is 64 hex, and the two differ; the bucket's
+  `seen` log is empty. Premise: both probes admitted. Mutants: a fixed probe name (red); the probe also asks a pool
+  grant for its name (red).
 - **S5 What stops a pool run before the probe.** A label marked weekly (either reason), poolListsUsedUp, poolOffUntil
   ahead, and `manifestAsks: 33` (33 + 8 = 41): no probe, one weekly take, which succeeds (33 + 4 is within 40).
   Boundary: `manifestAsks: 32` probes. THE TAKE (review 4 W3): S3's stub take, weekly ok for a take without `pool`;
@@ -1528,8 +1536,9 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
     manifest term is 8 x M_pool exactly. A boundary arm at the figure: `remaining` bytes at worstCase + weeklyCost
     admits, one byte less refuses. Its OBJECTS TWIN (review 16 N2, the exact fit S7's ALL UNKNOWN arm depends on):
     `remaining` at worstCase + weeklyCost in both units admits, and the same with one object less (bytes still
-    exact) refuses. Mutants: `<` in place of `<=` in bytes (the bytes arm red); `<` in place of `<=` in objects
-    (the objects twin red, the bytes arm green). After a `names` demotion, the weeklyCost rise's manifest part is 8 x the rise of
+    exact) refuses. Mutants (review 17 N5: the closure writes no comparison of its own, so there is no `<=` to flip):
+    the closure's roomLeft call replaced by a hand-written comparison that is strict in bytes (bytes arm red); the
+    same, strict in objects only (objects twin red, bytes arm green). After a `names` demotion, the weeklyCost rise's manifest part is 8 x the rise of
     M_weekly, not of M_pool.
 
   Premise: each arm's inputs compute the stated figure (asserted before the go), and the not-all-proved arm's row has
@@ -1686,10 +1695,10 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   separately, the `poolGateFor` wrapper keeps a strong reference to `poolRegate`, and its `deref()` answers it; so
   the probe can see a held table and a held closure. Premise: the pool take received the wrapped table (its flag)
   and its `deps.poolGate` answered `{ go: ... }` (the gate ran over the view, its flag), the fallback ran (two calls
-  logged, the second without `pool`), and each control arm's object was observed held. Mutants: the table local not
-  set to null (red: the table's WeakRef still derefs); the pool answer kept whole in place of its two fields (red:
-  the `statEntries` WeakRef still derefs); the gate pair's local not set to null (red: both closures' WeakRefs
-  still deref); the pool take's deps object kept in a local (red: its WeakRef and both closures' still deref). What
+  logged, the second without `pool`), and each control arm's object was observed held. Mutants (as built, section 28
+  d1-2): the table held on `ref` (red: the table's WeakRef still derefs); the pool answer returned whole beside its
+  fields (red: the `statEntries` WeakRef still derefs); the gate pair held on `ref` (red: both closures' WeakRefs
+  still deref); the pool take's deps object held on `ref` (red: its WeakRef and both closures' still deref). What
   this cannot see: a
   reference held only by V8's own optimisation of a suspended frame would read as held, so a red here is checked by
   hand before it is called a leak (section 18, weakest premise).
@@ -1709,6 +1718,9 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   section 12).
 - Reserving the weekly fallback's replayed CHUNK grants (D5): a stated residual, not assigned; it is today's
   exposure for every weekly run.
+- d4 (review 17 N1): the pool run's manifest lock on a Sunday (section 2, the parent's "a Sunday test pins it") and a
+  pool run on a Sunday (the parent's :541-547). No test found pins either; d4 adds a Sunday arm to its measured run, or
+  files a card for it when it lands.
 - d3: the fill pass, its second probe and budget, `allowance` in parseExtend, storedMatches' excuse.
 - d4: the memory gate measured and met, and the one-line change that opens it.
 - Compaction every 5 minutes during a POOL RUN (parent :126-127): DROPPED from d, not deferred (no slice of d owns
@@ -1809,7 +1821,7 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   and the table load (up to the cap, peaking at 2.4 to 2.6 times it, 4.4) all run before takeSnapshot refuses. An
   unmarked period is never refused at 4.2, so without a mark the next hour pays all of it again, and precheck endings
   are persistent: a plan Mac with a kept stop answers `tooLarge, personActs, stoppedBefore` (backupsnapshot.js:1202)
-  for up to STOP_KEPT_MS, 28 days (backuprun.js:199), and the tick does not back off it (backuptick.js:215-218); the
+  for up to STOP_KEPT_MS, 28 days (backuprun.js:199), and the tick does not back off it (backuptick.js:220-221); the
   500,000 x 3 tree ends `precheck` at the real budget every hour it stays that size (section 6 step 2). The mark makes
   that one 2d a period. It costs no backup: the rest of the period runs weekly, and the weekly run refuses the same way
   (poolmode D2), or, if the cause has cleared, backs up weekly. The mark is "failure" because the parent's reasons are
@@ -2636,3 +2648,38 @@ the same output. All seven are true and all seven are folded.
   path would be wrong again. A second, smaller one: the W2 assertion is close to true by construction in this arm
   (R is G, and G holds weeklyCost), so it catches a charge after R, not a tight room; a tight-room version would need
   a `remainingSeq` on /extend, which poolfake does not have.
+
+## 27. Round 17 calls
+
+Round 17 (0 BLOCKER, 0 WARNING, 0 CONVENTION, 5 NIT), all true and folded:
+- N1 (the Sunday items with no owner): section 2 names backupsnapshot-poolmode2-10544.test.js:1108 as the nearest row
+  and says no Sunday test was found; section 8 gives both Sunday items to d4.
+- N2 (rounds 16 and 17 in the header): added.
+- N3 (D10's line reference): backuptick.js:220-221, where the personActs comment and condition are.
+- N4 (S4's harness): `probe()` alone, twice, over poolfake, in backuppoolswitch-10544.test.js, with exact call
+  counts, an empty `seen` log and the grant mutant.
+- N5 (S14's `<` mutants): written as hand-written comparisons in place of the roomLeft call.
+
+## 28. Corrections from d1's implementation
+
+d1's code and checks showed these places where the plan was wrong against the code or left a choice open. The full
+record (the call, what was rejected, the weakest premise) is Baron's poolswitch-decisions.md; each is one line here.
+- d1-1: backuppoolswitch requires roomLeft from backuppoolextend (section 4 corrected); 4.6 already said the closure
+  calls it.
+- d1-2: the memory release (4.9) is the return of one function, `poolRun`, not locals set to null; S21's mutants are
+  the holders kept alive (on `ref`, or the whole answer returned). S21 is green with both controls held.
+- d1-3: the probe checks remaining, the unknown name and a string period on the /extend answer before it sends
+  pool-head; backuprun's admit guard checks the string period again. S3's string-test mutant is two mutants, one per
+  site, each with its own arm.
+- d1-4: a 404 is "not offered" unless its code is backup_off.
+- d1-5: p, cur and the block are re-read after every pool-run attempt that does not end final.
+- d1-6: `deps.poolTable` may be partial; it is merged over backuppooltable's exports.
+- d1-7: a `poolLeftOut` answer on a pool write sets the run-level flag too; writeKeep then answers false.
+- d1-8: S14's end-to-end arm runs the re-gate totals through the real roomLeft; S7's ALL UNKNOWN arm is the whole-run
+  version.
+- d1-9: S16's weekly comparison is a stub weekly ok with the tree's skip figures (the real weekly take cannot be ok on
+  poolfake).
+- d1-10: S7's "every chunk name of run 1's manifest" is read from run 1's pool PUT keys.
+- d1-11: S6's three "ref.state set before the write" mutants are one (writeKeep); S12's catches and S7's two
+  compaction arms each run in one test.
+- d1-12: S9's staleIndex seed keys its index entry under the pair's owner (backupstate refuses any other key).
