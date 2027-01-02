@@ -80,6 +80,7 @@ async function sendPoolList(deps, table, list, ctx, run, fig) {
   try {
     const names = list && list.names;
     const batches = up.poolBatchesOf(names);
+    if (typeof deps.memoryAt === 'function') deps.memoryAt('after-batches');   // tests only (kosmos#10544 c3a3, M2)
     if (!batches) return fail('weekly', 'the pool list: its names are not 1 to a manifest\'s most distinct pool names');
     const f = { lastRem: fig.lastRem, lastAt: fig.lastAt, bucketPrefix: fig.bucketPrefix };
     const pass = typeof deps.poolExtendPass === 'function' ? deps.poolExtendPass : extendPass;

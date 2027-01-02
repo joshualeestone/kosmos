@@ -1636,7 +1636,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     // 7. Sealed as the weekly one is, then the manifest, its objects and the files released (the count kept).
     let poolSealedHere = null;
     let sealedP = await sealOffThread(memberPk, deviceKey, ctx, pm, Object.assign({ report: (how, why) => { poolSealedHere = how === 'here' ? why : null; } },
-      deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {}));   // sealWorkerFile: tests only
+      deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {},   // sealWorkerFile: tests only
+      typeof deps.memoryAt === 'function' ? { memoryAt: deps.memoryAt } : {}));   // memoryAt: tests only (M2, section 8)
     pm = null; poolObjects = null;
     const fileCount = files.length;
     files.length = 0;
@@ -1680,7 +1681,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     table.setPending({ manifestKey, period: ctx.period, epoch: ctx.epoch, memberKeyId: mkid, bucket: state.pool.bucketPrefix, names: poolList, poolCount: poolList.length });
     try {
       const sendList = typeof deps.poolSendList === 'function' ? deps.poolSendList : sendPoolList;
-      const lr = await sendList({ macRequest: deps.macRequest, fetch: deps.fetch, now, poolExtendPass: deps.poolExtendPass }, table, { manifestKey, names: poolList },
+      const lr = await sendList({ macRequest: deps.macRequest, fetch: deps.fetch, now, poolExtendPass: deps.poolExtendPass, memoryAt: deps.memoryAt }, table, { manifestKey, names: poolList },
         { owner: poolOwner, epoch: ctx.epoch, floorMs: ctxManifestLock }, run, { lastRem: pairCopy(lastRem), lastAt: pairCopy(lastAt), bucketPrefix: state.pool.bucketPrefix });
       // From every answer, before any branch (as the walk's pass, section 6 "The caller's read").
       for (const n of Array.isArray(lr && lr.demoted) ? lr.demoted : []) state.pool.demotedNames.add(n);
@@ -1692,6 +1693,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       let statsWritten = true;
       try {
         table.setManifestNames(poolList);
+        if (typeof deps.memoryAt === 'function') deps.memoryAt('after-manifest-names');   // tests only (M2, section 8)
         const entries = state.statEntriesDropped || !Array.isArray(state.statEntries) ? [] : state.statEntries;
         for (const e of entries) table.setStat(e);
         // A listed file with no entry this run loses an old entry whose stat differs from the listing; an unchanged one
@@ -1784,7 +1786,9 @@ async function snapshotInner(input, deps, added, state, fail) {
    seal error comes back as a throw, as it would here. A worker that cannot start, ends without answering, or does not
    answer within SEAL_WAIT_MS seals here instead: never no seal. opts.report(how, why), told 'worker', or 'here' with a
    reason below, says which sealed (snapshotInner uses it to flag a run sealed here; tests check the path).
-   opts.workerFile, opts.waitMs and opts.onWorker are for tests only. */
+   opts.workerFile, opts.waitMs, opts.onWorker and opts.memoryAt are for tests only. opts.memoryAt(point) is called
+   synchronously at 'after-stringify' and 'after-post' (kosmos#10544 c3a3, section 8's M2 readings); absent, nothing is
+   read. */
 const SEAL_WAIT_MS = 10 * 60 * 1000;
 /* JSON.stringify would quietly rewrite values sealManifest's canonicalJson refuses (undefined dropped, NaN to null, -0 to
    0, a Date to a string), and the worker would then seal the rewritten manifest. This replacer refuses them instead, so
@@ -1829,6 +1833,7 @@ function sealOffThread(memberPk, deviceKey, ctx, manifest, opts = {}) {
     // A member key that is not bytes is not handed over (Uint8Array would quietly turn it into another one).
     if (!Buffer.isBuffer(memberPk) && !(memberPk instanceof Uint8Array)) { here('not-sent'); return; }
     try { json = JSON.stringify(manifest, sealable); } catch { here('not-sent'); return; }   // before any worker starts
+    if (typeof opts.memoryAt === 'function') opts.memoryAt('after-stringify');
     try { w = new (require('node:worker_threads').Worker)(file); } catch { w = null; here('no-worker'); return; }
     w.once('message', (m) => {
       if (settled) return;
@@ -1856,6 +1861,7 @@ function sealOffThread(memberPk, deviceKey, ctx, manifest, opts = {}) {
     try {
       w.postMessage({ memberPk: new Uint8Array(memberPk), deviceKey, ctx, json });
       json = null;   // not held past the post, so a fallback seal does not also hold it
+      if (typeof opts.memoryAt === 'function') opts.memoryAt('after-post');
     } catch { json = null; if (!settled) here('not-sent'); }
   });
 }
