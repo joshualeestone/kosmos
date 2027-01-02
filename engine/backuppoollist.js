@@ -7,7 +7,7 @@
  * sendPoolList(deps, table, list, ctx, run, fig) -> Promise, never rejected:
  *   deps   { macRequest, fetch?, now?, poolExtendPass?, memoryAt? }   poolExtendPass is the tests-only seam the walk's pass
  *          honours too; memoryAt(point), tests only, is called synchronously at 'after-batches' (kosmos#10544 c3a3,
- *          section 8's M2 readings), and a throw from it is ignored
+ *          section 8's M2 readings), and a synchronous throw from it is ignored (the hook must be synchronous)
  *   table  the run's loaded name table (the forced pass proves and demotes through it, journaled)
  *   list   { manifestKey, names }   the stored manifest's key (its grant's) and its distinct pool names
  *   ctx    { owner, epoch, floorMs }   the member's <org>/<account>, the key epoch (a context id) and the manifest lock,
