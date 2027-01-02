@@ -260,3 +260,39 @@ test('review b3 r4: recorded must be exactly the count before plus this batch; a
   assert.equal(r.ok, false);
   assert.equal(c.bodies.length, 0);
 });
+
+/* kosmos#10544 c3a1 (plan poolseal-10544 section 3, D3; check CR (a)): askSigned's success after a replayed first
+   attempt says so; a success with no replay is unchanged. */
+test('CR (a): a batch whose first attempt was refused as replayed answers replayed: true; a clean batch has no replayed key', async () => {
+  const c = listCoordinator(10, { refuse: (n) => (n === 1 ? refusal(401, 'replayed') : null) });
+  const r = await up.askManifestPool(c.macRequest, MKEY, names(3), 10, 0);
+  assert.equal(c.bodies.length, 2, 'premise: the relay saw the first body and its re-signed retry');
+  assert.notEqual(c.bodies[0][1].nonce, c.bodies[1][1].nonce, 'premise: two nonces');
+  assert.equal(r.ok, true, r.out && r.out.because);
+  assert.equal(r.replayed, true);
+  assert.equal(r.recorded, 3);
+  const clean = await up.askManifestPool(listCoordinator(10).macRequest, MKEY, names(3), 10, 0);
+  assert.equal(clean.ok, true, clean.out && clean.out.because);
+  assert.equal('replayed' in clean, false, 'a caller\'s answer is unchanged unless a replay happened');
+});
+
+/* kosmos#10544 c3a1 (plan poolseal-10544 section 6, D6; check C8's marker arms): badAnswer tells an answer the parser
+   refused from a request that never reached the relay, which otherwise look the same. */
+test('C8 marker: an answer parseManifestPool refuses sets badAnswer and no grantSpent; notSent, a thrown request and the input refusals set neither', async () => {
+  const bad = await up.askManifestPool(listCoordinator(10, { tamper: (d) => { d.recorded = 9; } }).macRequest, MKEY, names(3), 10, 0);
+  assert.equal(bad.ok, false);
+  assert.match(bad.out.because, /records 9, not the 3/);
+  assert.equal(bad.out.badAnswer, true);
+  assert.equal('grantSpent' in bad.out, false);
+  const notSent = await up.askManifestPool(listCoordinator(10, { refuse: () => ({ ok: false, because: 'the board is busy', notSent: true }) }).macRequest, MKEY, names(3), 10, 0);
+  const thrown = await up.askManifestPool(async () => { throw new Error('socket hang up'); }, MKEY, names(3), 10, 0);
+  const c = listCoordinator(10);
+  const input = await up.askManifestPool(c.macRequest, MKEY, [], 10, 0);
+  const inputKey = await up.askManifestPool(c.macRequest, 'nokey', names(1), 10, 0);
+  assert.equal(c.bodies.length, 0, 'premise: the input refusals sent nothing');
+  for (const [what, r] of [['notSent', notSent], ['thrown', thrown], ['input', input], ['input key', inputKey]]) {
+    assert.equal(r.ok, false, what);
+    assert.equal('badAnswer' in r.out, false, `${what}: no badAnswer`);
+    assert.equal('grantSpent' in r.out, false, `${what}: no grantSpent`);
+  }
+});
