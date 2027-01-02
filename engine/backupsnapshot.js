@@ -928,8 +928,8 @@ function upperBound(f, maxFile) {
  * MAX_POOL_PER_MANIFEST limit), deps.onEstimate(estimate) and deps.memoryAt(point) (kosmos#10544 c3a3, section 8's
  * M2 readings: called synchronously, a synchronous throw ignored (the hook must be synchronous), at after-stringify
  * and after-post in the pool phase's sealOffThread, upload-before-ask in uploadManifest, after-batches in sendPoolList
- * and after-manifest-names; a weekly run's uploadManifest is handed deps whole, so it reads upload-before-ask too,
- * while its sealOffThread reads nothing).
+ * and after-manifest-names; a weekly or hand-over run's uploadManifest is handed deps whole, so it reads
+ * upload-before-ask too, while its sealOffThread reads nothing).
  */
 async function takeSnapshot(input, deps) {
   const added = new Map();
@@ -1792,7 +1792,8 @@ async function snapshotInner(input, deps, added, state, fail) {
    reason below, says which sealed (snapshotInner uses it to flag a run sealed here; tests check the path).
    opts.workerFile, opts.waitMs, opts.onWorker and opts.memoryAt are for tests only. opts.memoryAt(point) is called
    synchronously at 'after-stringify' and 'after-post' (kosmos#10544 c3a3, section 8's M2 readings); absent, nothing is
-   read, and a synchronous throw from it is ignored (the hook must be synchronous: a returned promise is dropped). */
+   read, and a synchronous throw from it is ignored (the hook must be synchronous: a returned promise is not awaited,
+   and a rejected one is an unhandled rejection). */
 const SEAL_WAIT_MS = 10 * 60 * 1000;
 /* JSON.stringify would quietly rewrite values sealManifest's canonicalJson refuses (undefined dropped, NaN to null, -0 to
    0, a Date to a string), and the worker would then seal the rewritten manifest. This replacer refuses them instead, so
