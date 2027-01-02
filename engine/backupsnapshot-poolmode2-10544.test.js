@@ -1248,14 +1248,14 @@ test('c3a C6b and C8b\'s forced-pass arms: the stale rule through takeSnapshot o
 
 test('c3a C8b list outcomes through takeSnapshot: each end listEnd gives, pending cleared, nothing written', () => at(async (b) => {
   const k = keys();
-  const { w } = c2Tree(k);
+  const { w, names } = c2Tree(k);
   try {
     const reset = keepOf(b);
-    const arm = async (opts) => {
+    const arm = async (opts, input = {}) => {
       reset();
       const t = await newTable(), c = relay(b, opts);
       const log = spyTable(t, c, b);
-      const r = await take(k, w, t, c, {}, { scanFile: storeAll });
+      const r = await take(k, w, t, c, input, { scanFile: storeAll });
       return { r, c, log, t };
     };
     for (const [label, refuse, end, code] of [['abandon', refusalOf(409, 'backup_pool_budget', 'the pool budget is spent'), 'abandon', 'backup_pool_budget'],
@@ -1277,20 +1277,32 @@ test('c3a C8b list outcomes through takeSnapshot: each end listEnd gives, pendin
       assert.equal(x.t.stats.size, 0, label);
       assert.equal(x.t.manifestNames ? x.t.manifestNames.size : 0, 0, label);
     }
-    // The forced pass is held to the manifest lock: an /extend answer locking a day out is refused (code round 2 N3).
-    const fl = await arm({ staleOnce: 1, extendLockDays: 1 });
+    // The forced pass is held to THIS run's manifest lock: an /extend answer locking one second under it is refused
+    // (code round 2 N3, round 3 W2). FLOOR() is manifestLockAt of the test's clock, the run's own week.
+    assert.equal(FLOOR() % 1000, 0, 'premise: the floor is whole seconds, as the coordinator writes retain_until');
+    const fl = await arm({ staleOnce: 1, extendLockMs: FLOOR() - 1000 });
     reached(fl.r);
     assert.equal(countAfter(fl.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 1, `premise: the forced pass asked /extend (${fl.r.pool.end}: ${fl.r.pool.because})`);
     assert.notEqual(fl.r.pool.end, 'complete', 'a short extension never completes');
     assert.match(fl.r.pool.because, /before this run's manifest lock/);
+    assert.ok(fl.r.pool.because.includes(fake.iso(FLOOR() - 1000)), `premise: the refused answer is the one a second under the floor (${fl.r.pool.because})`);
     assert.equal(count(fl.c, up.MANIFEST_POOL_ROUTE), 1, 'the list is not sent again');
     assert.equal(fl.log.stats.length + fl.log.names.length, 0, 'nothing written');
-    // CONTROL: the same forced pass at the relay's own lock completes.
-    const fc = await arm({ staleOnce: 1 });
+    // CONTROL: the same forced pass locking exactly at the floor completes.
+    const fc = await arm({ staleOnce: 1, extendLockMs: FLOOR() });
     reached(fc.r);
     assert.equal(countAfter(fc.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 1, 'CONTROL premise: the forced pass asked /extend');
     assert.equal(fc.r.pool.end, 'complete', `CONTROL: ${fc.r.pool.because}`);
     assert.equal(count(fc.c, up.MANIFEST_POOL_ROUTE), 2, 'CONTROL: the list sent again after the pass');
+    // The forced pass checks keys against the RUN's owner, not the index's (plan section 4: an index under o1/acct1,
+    // the context o1/m1; code round 3 W2). The relay answers under o1/m1, so the index's owner would refuse them all.
+    const mkid = snap.memberKeyIdOf(k.member.pk);
+    const io = await arm({ staleOnce: 1 }, { index: new Map([[names[0], { key: `o1/acct1/1/${PERIOD}/kW`, lockedUntilMs: FLOOR(), memberKeyId: mkid }]]), bucket: 'bucket/' });
+    reached(io.r);
+    assert.equal(countAfter(io.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 1, `premise: the forced pass asked /extend (${io.r.pool.end}: ${io.r.pool.because})`);
+    assert.ok(bodiesOf(io.c, up.EXTEND_ROUTE).flatMap((x) => x.names).includes(names[0]), 'premise: the indexed name was in the forced pass');
+    assert.equal(io.r.pool.end, 'complete', `an index under another owner: ${io.r.pool.because}`);
+    assert.equal(count(io.c, up.MANIFEST_POOL_ROUTE), 2, 'the list sent again after the pass');
     const ok = await arm({});
     reached(ok.r); assert.equal(count(ok.c, up.MANIFEST_POOL_ROUTE), 1); assert.equal(countAfter(ok.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 0);
     assert.equal(ok.r.pool.end, 'complete', `CONTROL: ${ok.r.pool.because}`);
