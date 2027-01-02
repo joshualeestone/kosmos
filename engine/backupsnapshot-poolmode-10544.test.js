@@ -190,7 +190,6 @@ test('C1 refusals: each answers input, falls through, charges nothing, sends not
     ['pool null', { pool: null }],
     ['pool a string', { pool: 'x' }],
     ['pool an array', { pool: [] }],
-    ['a lastSealed', { lastSealed: 'a'.repeat(64) }],
     ['a hand-over', { handover: { id: 'h1', prefix: 'handover/o1/h1/' }, ctx: hoCtx }],
     ['no poolNamingKey', { poolNamingKey: undefined }],
     ...METHODS.map((m) => [`a table without ${m}`, { pool: { table: without(m), bucket: null, deadlineMs: dl() } }]),
@@ -220,8 +219,8 @@ test('C1 refusals: each answers input, falls through, charges nothing, sends not
       assert.equal(statOfs, 0, `${label}: no statOf`);
       assert.equal(nows, 0, `${label}: the refusals run before the clock reads`);
       assert.equal(r.because, r.pool.because, `${label}: a refusal keeps its own sentence`);
-      // c3a C14 (Reaching the phase): the lastSealed arm is refused by its own check, not by another input refusal.
-      if (label === 'a lastSealed') assert.equal(r.pool.because, 'pool mode takes no last sealed hash and no hand-over');
+      // c3b C1m (Reaching the phase): the hand-over arm is refused by its own check, not by another input refusal.
+      if (label === 'a hand-over') assert.equal(r.pool.because, 'pool mode takes no hand-over');
     }
     const r31 = await take(k, w, t, { poolNamingKey: crypto.randomBytes(31) });
     assert.equal(r31.pool.end, 'failed');
@@ -232,6 +231,14 @@ test('C1 refusals: each answers input, falls through, charges nothing, sends not
     const rc = await take(k, w, t, { index: indexOf(k, 3), bucket: 'bucket/' }, { poolGate: () => { gated += 1; return GO(); } });
     assert.equal(gated, 1, `CONTROL reaches the gate (${rc.pool.because})`);
     reached(rc); assert.equal(rc.pool.end, 'complete');
+    // c3b C1m (plan poolunch-10544 section 3): a lastSealed is no longer refused, of any shape; neither matches, so each
+    // run seals.
+    for (const lastSealed of ['a'.repeat(64), 5]) {
+      let g = 0;
+      const rl = await take(k, w, await newTable(), { lastSealed }, { poolGate: () => { g += 1; return GO(); } });
+      assert.equal(g, 1, `lastSealed ${lastSealed}: reaches the gate (${rl.pool.end}: ${rl.pool.because})`);
+      reached(rl); assert.equal(rl.pool.end, 'complete', `lastSealed ${lastSealed}: ${rl.pool.because}`);
+    }
   } finally { w.done(); }
 });
 
@@ -1211,7 +1218,7 @@ test('C20 keys: an ok storeBatch answer without a usable key for every item ends
    stand-ins (fakeManifest for uploadManifest, fakeList for sendPoolList). Each arm follows "Reaching the phase". ---- */
 
 test('c3a C1 the pool hash: tagged apart from the weekly hash even on one key id; the weekly hash pinned', () => {
-  const ctx = { epoch: '1' }, pk = Buffer.alloc(32, 7), id = 'ab'.repeat(8);
+  const ctx = { epoch: '1', period: '2027-W01' }, pk = Buffer.alloc(32, 7), id = 'ab'.repeat(8);
   const m = { files: [{ path: 'a/x.txt', size: 3, chunks: ['c'.repeat(64)] }], redacted: [], skipped: [], skippedNotListed: [] };
   const weekly = snap.contentHash(ctx, pk, id, m);
   assert.equal(weekly, WEEKLY_VECTOR, 'the weekly hash over a fixed manifest is unchanged');
@@ -1219,15 +1226,17 @@ test('c3a C1 the pool hash: tagged apart from the weekly hash even on one key id
   assert.notEqual(snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), weekly);
   assert.equal(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, id, m), 'stable over two calls');
   assert.notEqual(snap.poolContentHash(ctx, pk, id, m), snap.poolContentHash(ctx, pk, 'cd'.repeat(8), m), 'the pool key id is covered');
-  // Section 2 (D1): every part of the manifest the hash names is covered, one at a time (code round 4 W1). c3b's
-  // unchanged check reads this hash, so a part left out would call changed work unchanged.
+  // Section 2 (D1): every part of the manifest the hash names is covered, one at a time (code round 4 W1). The
+  // unchanged check (c3b, step 3b) reads this hash, so a part left out would call changed work unchanged.
   const h0 = snap.poolContentHash(ctx, pk, id, m);
   const variants = [
     ['files[0].chunks', ctx, pk, Object.assign({}, m, { files: [Object.assign({}, m.files[0], { chunks: ['d'.repeat(64)] })] })],
     ['redacted', ctx, pk, Object.assign({}, m, { redacted: [{ path: 'a/x.txt', kinds: [{ kind: 'github_token', count: 1 }] }] })],
     ['skipped', ctx, pk, Object.assign({}, m, { skipped: [{ path: 'a/y.txt', why: 'skipped' }] })],
     ['skippedNotListed', ctx, pk, Object.assign({}, m, { skippedNotListed: 1 })],
-    ['the epoch', { epoch: '2' }, pk, m],
+    ['the epoch', Object.assign({}, ctx, { epoch: '2' }), pk, m],
+    // c3b (plan poolunch-10544 section 2a): the period is covered, so last week's hash never answers unchanged.
+    ['the period', Object.assign({}, ctx, { period: '2027-W02' }), pk, m],
     ['the member key', ctx, Buffer.alloc(32, 8), m],
   ];
   for (const [label, c, k, mm] of variants) {
