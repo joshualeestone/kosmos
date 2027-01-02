@@ -26,6 +26,8 @@
  *   manifestEpoch       the epoch the manifest grant answers and files its key under (MANIFEST_ROUTE only)
  *   staleOnce           a batch number (from 1): MANIFEST_POOL_ROUTE answers that batch backup_pool_stale until this
  *                       coordinator has been asked /extend for every one of its names, then records it
+ *   extendLockMs        the lock every /extend answer signs (a number of ms, whole seconds), in place of extendLockDays
+ *                       and the rule above (code round 3 W2: a lock at, or one second under, a run's manifest lock)
  * and o.refuse[route] answers either route with a fixed refusal, as for the others.
  */
 const http = require('node:http');
@@ -177,7 +179,7 @@ function coordinator(b, opts) {
       for (const n of body.names) extendedNames.add(n);
       const expMs = now + 15 * 60 * 1000;
       const signedAt = Math.floor(expMs / 1000) * 1000 - 15 * 60 * 1000;
-      const retain = iso(o.extendLockDays ? signedAt + o.extendLockDays * DAY : lockAt(signedAt));
+      const retain = iso(Number.isFinite(o.extendLockMs) ? o.extendLockMs : o.extendLockDays ? signedAt + o.extendLockDays * DAY : lockAt(signedAt));
       const xml = up.retentionXml(retain);
       const extensions = [], unknown = [];
       for (const n of body.names) {
