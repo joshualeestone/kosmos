@@ -1142,6 +1142,12 @@ test('c3a C5 pending: recorded once after the manifest PUT and before the list; 
       assert.equal(rec.lists, 0, 'before the first batch');
       assert.deepEqual(Object.keys(rec.rec).sort(), ['bucket', 'epoch', 'manifestKey', 'memberKeyId', 'names', 'period', 'poolCount'], 'no stat entries in it');
       assert.deepEqual(rec.rec.names, bodiesOf(a.c, up.MANIFEST_POOL_ROUTE)[0].names, 'its names are the list');
+      // Every field's value, not only its name (code round 2 N1).
+      const putKey = manifestPuts(b).at(-1)[1];
+      assert.match(putKey, /\/manifest-\d+$/, 'premise: the last manifest PUT is this run\'s');
+      assert.deepEqual(rec.rec, { manifestKey: putKey, period: k.ctx.period, epoch: k.ctx.epoch, memberKeyId: snap.memberKeyIdOf(k.member.pk),
+        bucket: `${new URL(b.base).host}/bucket/`, names: rec.rec.names, poolCount: rec.rec.names.length }, 'the record\'s values');
+      assert.equal(rec.rec.names.length, 2, 'premise: two distinct names');
     };
     const a = await arm({});
     reached(a.r); assert.ok(count(a.c, up.MANIFEST_POOL_ROUTE) >= 1, 'premise: the list was asked');
@@ -1263,6 +1269,20 @@ test('c3a C8b list outcomes through takeSnapshot: each end listEnd gives, pendin
       assert.equal(x.t.stats.size, 0, label);
       assert.equal(x.t.manifestNames ? x.t.manifestNames.size : 0, 0, label);
     }
+    // The forced pass is held to the manifest lock: an /extend answer locking a day out is refused (code round 2 N3).
+    const fl = await arm({ staleOnce: 1, extendLockDays: 1 });
+    reached(fl.r);
+    assert.equal(countAfter(fl.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 1, `premise: the forced pass asked /extend (${fl.r.pool.end}: ${fl.r.pool.because})`);
+    assert.notEqual(fl.r.pool.end, 'complete', 'a short extension never completes');
+    assert.match(fl.r.pool.because, /before this run's manifest lock/);
+    assert.equal(count(fl.c, up.MANIFEST_POOL_ROUTE), 1, 'the list is not sent again');
+    assert.equal(fl.log.stats.length + fl.log.names.length, 0, 'nothing written');
+    // CONTROL: the same forced pass at the relay's own lock completes.
+    const fc = await arm({ staleOnce: 1 });
+    reached(fc.r);
+    assert.equal(countAfter(fc.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 1, 'CONTROL premise: the forced pass asked /extend');
+    assert.equal(fc.r.pool.end, 'complete', `CONTROL: ${fc.r.pool.because}`);
+    assert.equal(count(fc.c, up.MANIFEST_POOL_ROUTE), 2, 'CONTROL: the list sent again after the pass');
     const ok = await arm({});
     reached(ok.r); assert.equal(count(ok.c, up.MANIFEST_POOL_ROUTE), 1); assert.equal(countAfter(ok.c, up.EXTEND_ROUTE, up.MANIFEST_POOL_ROUTE), 0);
     assert.equal(ok.r.pool.end, 'complete', `CONTROL: ${ok.r.pool.because}`);
@@ -1397,5 +1417,17 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     assert.equal(r4.statEntries.filter((e) => e.path === 'a/1.txt').length, 0, 'premise: no new entry for a/1.txt');
     assert.equal(t3.statOf('a/1.txt'), null, 'the changed file lost its entry');
     assert.deepEqual(t3.statOf('a/2.txt'), old2, 'the unchanged file kept its entry');
+    // An entry differing from the listing only in size, or only in ino, is dropped too (section 7; code round 2 N5).
+    for (const [label, field] of [['size', 'size'], ['ino', 'ino']]) {
+      const v = old2[field];
+      const bumped = typeof v === 'number' ? v + 1 : String(BigInt(v) + 1n);
+      t3.setStat(Object.assign({}, old2, { [field]: bumped }));
+      assert.equal(String(t3.statOf('a/2.txt')[field]), String(bumped), `${label}: premise, the table holds the changed entry`);
+      for (const other of ['size', 'mtimeNs', 'ctimeNs', 'ino'].filter((x) => x !== field)) assert.equal(String(t3.statOf('a/2.txt')[other]), String(old2[other]), `${label}: premise, ${other} unchanged`);
+      const r5 = await take(k, w, null, relayK(b, r3), poolForm(b, t3), { statClock: () => 0 });
+      reached(r5); assert.equal(r5.pool.end, 'complete', `${label}: ${r5.pool.end}: ${r5.pool.because}`);
+      assert.equal(r5.statEntries.filter((e) => e.path === 'a/2.txt').length, 0, `${label}: premise, no new entry for a/2.txt`);
+      assert.equal(t3.statOf('a/2.txt'), null, `${label}: the entry was dropped`);
+    }
   } finally { w.done(); }
 }));
