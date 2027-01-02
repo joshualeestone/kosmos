@@ -2216,7 +2216,7 @@ Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
 
 ### M2, measured (c3a3, 2027-01-02 05:36 to 05:52 UTC)
 
-This Mac, at abc03d4efd (c3a1 and c3a2 below it, the five memoryAt seams in), node v26.8.1 --expose-gc, one run each;
+This Mac, at abc03d4efd (c3a1 and c3a2 below it, the five memoryAt seams in), node v26.8.1 (read with `node --version` after the runs, not recorded by them) --expose-gc, one run each;
 every search, second, control and raised run in the heavy queue (five turns, the record's Commands); the 20,000-file
 undici diagnosis (the fetch stand-in and heap-snapshot runs, 23:38:20 to 23:38:57 CST, between the j1 and j3 turns)
 ran outside it; harness in the session scratch folder, the 500,000-file tree deleted after. Real
@@ -2238,21 +2238,29 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
   500,000 and 333,333 end at the expectation; N = 1 completes.
 - Part (ii), second runs (every file predicted), heapUsed + external at the seams, peak at upload-before-ask: j1
   557.9 + 248.3 = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end
-  532.3). Part (ii) is 902.4 MiB at the seams, under 1 GiB; this is lower than section 8 expected, because at the real
-  budget and for this tree shape the walk stops at 315,000 or 169,000 files. M2 did not re-measure part (i)'s figure; it
+  532.3). Part (ii) is 902.4 MiB at the seams, under 1 GiB; this is lower than section 8 expected, because a pool run at the real
+  budget and for this tree shape stops at 315,000 files (the pre-walk expectation) or 169,000 (the walk), so less walk
+  state sits under the manifest (reasoned from the walk-end figures). M2 did not re-measure part (i)'s figure; it
   stands at c2c's (500,000 x 3: 1,601.8 MiB, 1,085.2 at the gate, both over 1 GiB, on an earlier tree), so the gate
   still fails on (i). M2's own raised (c) walk-end at 500,000 x 3 is 1,344.0 MiB, a first run with no predictions, not
   the same figure.
-- maxRSS (section 8's rule): a positive delta shows a peak between seams that the gate figure does not count; a delta
-  of 0 shows nothing. First runs: +1,366.8 (j1), +2,197.6 MiB (j3). Second runs, the gate arm: 0 (j1, blind: the first
-  run in the same process set the mark) and +471.1 (j3). The cause is reasoned, not measured (no instrument in the
+- maxRSS (section 8's rule): a positive delta is evidence of a peak between seams; a delta of 0 shows nothing. First runs: +1,366.8 (j1), +2,197.6 MiB (j3). Second runs, the gate arm: 0 (j1, blind: the first
+  run in the same process set the mark) and +471.1 (j3); in that j3 run every seam's own rss reading is at most 2,945.5 MiB against the phase's maxRSS of
+  3,984.9, so its peak fell between seams. The cause is reasoned, not measured (no instrument in the
   worker): the seal worker's own heap and the allocator.
-- Found: after putManifest returns, external stays at two sealed-size buffers through the list and the table writes,
-  after gc. A heap snapshot at 20,000 files (not at the gate trees) traced both to the REAL fetch (undici):
-  uploadManifest's copy as request.body.source, and a copy in its body stream's queue. With a fetch stand-in that holds
-  nothing, one sealed-size buffer was still held after putManifest, and it was not traced. So step 10's
-  `sealedP = null` does not free that memory while fetch holds its copy, and the released buffer is not the whole cut.
-  For slice d.
+- Found, for slice d: after putManifest returns, external stays at two sealed sizes through the list and the table
+  writes, after gc (at the gate trees, the external figure only). What holds them was settled at 20,000 files, not at
+  the gate trees (code round 3 W3; the record's Fold 3, 2027-01-02 06:47 UTC). Measured: a heap snapshot inside the
+  after-putManifest reading, after `sealedP = null`, finds exactly two sealed-size buffers, both reached only through
+  undici's fetchParams (request.body.source, and the request body stream's queue); WeakRefs show the caller's sealed
+  buffer and uploadManifest's copy both collected by then; three event-loop turns after the run, external is back to
+  4.2 MiB. Reasoned from node v26.8.1's undici source: both held buffers are undici's own copies (extractBody copies
+  the body into `source`, and the stream enqueues a second copy). So step 10's release frees the caller's sealed
+  buffer, and external does not fall because the real fetch keeps two sealed-size copies of its own until a later
+  event-loop turn; in this harness no turn passes before the run ends (an in-memory relay), and in a real run the
+  list's network requests may end the hold sooner (reasoned, not measured). With a fetch stand-in, the one sealed-size
+  buffer still held is the seal worker's answer message, held by a handle scope (its retainer path; reasoned: the
+  stand-in answers without I/O, so the phase runs on inside that message's dispatch), gone three turns later.
 - Not in the figure, and each could move it: the seal worker's heap and the allocator (only maxRSS sees them), a table
   loaded from disk (the prime is a started table in memory), and trees with longer paths or other file sizes than
   these.
