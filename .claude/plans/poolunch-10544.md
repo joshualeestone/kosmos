@@ -13,7 +13,8 @@ last completed manifest stays the earlier one)"), Order of work c and d (:432-46
 (:530-536). Sibling plan: poolseal-10544.md (c3a), its sections 1, 2, 7, 8 and 9 and its rule "Reaching the phase"
 (:925). c2c's order premise: poolmode-10544.md :46-50.
 
-Every kosmos citation is at this branch's HEAD 826deb601f, rebased onto origin/main fc5b046d91 (c3a3, #12135, merged:
+Every kosmos citation was read at 826deb601f, and the code is byte for byte the same at this branch's HEAD 61370917c6
+(`git diff --stat 826deb601f 61370917c6` names only this plan; re-checked for plan round 5, N1). 826deb601f is rebased onto origin/main fc5b046d91 (c3a3, #12135, merged:
 the memoryAt seams and M2a, M2b and M2c), and was re-read there for plan round 3 (W2). Since the old base 9f529a5027
 c3a3 changed engine/backupsnapshot.js (lines after the takeSnapshot doc move by 4, after step 7's sealOffThread call by
 5, after the `after-manifest-names` seam by 6), engine/backupsnapshot-poolmode2-10544.test.js (M2 appended after C12,
@@ -321,14 +322,46 @@ The weekly unchanged answer (:1732-1734, then the same takeSnapshot additions) d
 | `added` | chunks this run stored under the index bucket | always an empty Map (pool mode adds nothing to it) |
 | `statEntries` | only with a poolNamingKey | always (pool mode needs the key) |
 | the stat cache | not written (slice d writes weekly entries) | written into `pin.table` |
+| `pool.bucketPrefix` | absent (no `pool`) | the given prefix, else the first one a relay answer named this run, else null (a `complete` answer always has one, step 4 at :1623; the unchanged answer is checked before step 4, section 1) |
 Same keys otherwise, in the same meaning: `ok`, `unchanged`, `files`, `skipped`, `skippedList`, `bucket` (the index's,
 `state.bucket`), `manifestAsks` 0, no `manifestKey`, no `askedAt`, no `sealedInProcess`, no `poolNames`.
 
-withRun over it (backupstate.js:556-571): `manifestAsks` 0 sends nothing to the count and drops nothing; `ok &&
+withRun over it (backupstate.js:537-572, the pacing part :556-571): `manifestAsks` 0 sends nothing to the count and drops nothing; `ok &&
 !unchanged` is false, so `sealed` is not replaced; `bucket` is the index's, so it does not drop `sealed`; `added` is
 empty, so the index is unchanged. backuprun (:290) counts it as a run that took a snapshot, as it counts the weekly
 unchanged answer; stripState (:175-180) drops `statEntries` as for every answer. No production caller passes `pool`
 until d, so no production answer carries this shape in c3b.
+
+**The unchanged answer's `pool.bucketPrefix` may be null (plan round 5 W1).** It is the first successful pool ending
+that can carry a null prefix: step 4 (:1623) guarantees one on every `complete` answer, and step 3b sits before step 4
+on purpose (section 1; item 7). The value is `state.pool.bucketPrefix`, which is the GIVEN prefix (:1050,
+`pin.bucket ? pin.bucket.prefix : null`, `pin.bucket` read once by pinOf, :201-209) unless the pass or a storeBatch
+answer names one while the run has none (:1261, :1442, adopted only when unset; a different one is a move, :1260,
+:1441). **The call: it stays as it is in c3b, no line changes, and slice d reads a null prefix on an unchanged answer as
+"no bucket known", never as a bucket change.** The evidence:
+- There is no other source for "the period's known prefix" inside takeSnapshot. The pool's known bucket lives in the
+  state block's pool field `bucket` ("the pool's bucket path, null until an answer with a URL under this key sets it",
+  backupstate.js:23, one of POOL_FIELDS, :261), which is d's to pass in as `input.pool.bucket`; once passed, :1050
+  already makes it the answer's prefix. The table stores no bucket (`grep -n bucket engine/backuppooltable.js`: 0
+  lines; control, the same grep of backupsnapshot.js: :251, :1050, :1623 and more). So null on an unchanged answer
+  means exactly "the caller gave none and no request this run named one", which in d is "the state block has none
+  either".
+- The rule d needs already exists for the weekly path: withRun drops `sealed` only for a bucket that is a non-null
+  string and differs from the period's (backupstate.js:561), because "A null bucket is not 'another bucket'"
+  (:111-112). P4's pool-bucket drop (poolup-10544.md :26-28, "the pool bucket changed") is the same comparison for the
+  pool's field, so d compares two non-null prefixes.
+The checks: U1 pins the given prefix carried (`bucketPrefix: PFX`, with the premise that fakeStore and fakePass answer
+`bucketPrefix: null`, poolmode :78, :88, so PFX can only be the given one); U5 (c) pins the null. Mutant, recorded at
+step 8: the unchanged answer's `bucketPrefix` forced to null (`state.pool.bucketPrefix = null;` as step 3b's first
+line inside its `if`; U1's `pool` deepEqual red).
+Rejected: filling the prefix in c3b from somewhere else. The only other bucket the Mac holds for the pool is a pending
+manifest's record (`setPending`'s `bucket`, :1685), which names a manifest that did NOT complete and is normally null
+by step 3b; reading it would put an unverified prefix on a successful answer. Also rejected: moving step 3b after step
+4 so the answer always has a prefix, which ends a no-bucket unchanged run `weekly` and spends a weekly manifest (item 7).
+Weakest premise: that d compares prefixes only when both are non-null. If d's write instead copied the answer's
+`pool.bucketPrefix` into the state block unconditionally, a null would erase a known bucket, and a compare against the
+stored one would read as a change, drop `sealed`, and seal one extra manifest in the period, the very spend this slice
+removes. Hence the line under d in "Not in this slice".
 
 ## 6. What is spent, and what is not
 
@@ -357,6 +390,9 @@ disagree", read from the relay's code and named in the weakest premise.
 ## 7. Doc and comment updates in the code (every c3b mention made true)
 
 In engine/backupsnapshot.js:
+- :146-150, the pool-mode header comment "Past the refusals every pool answer's sentence is POOL_FALL_BACK ... and only
+  POOL_TOP_KEYS stay at the top of the answer": add "except precheck, complete and unchanged (poolAnswer)" (it has been
+  short of precheck and complete since c3a2; plan round 5 N2, the same staleness as :237-238 below).
 - :216-217, the refusal and its comment "The unchanged answer is c3b's (plan poolseal-10544)" (section 3).
 - :815-817, the lastSealed paragraph of takeSnapshot's doc: add "In pool mode the hash is the pool hash
   (poolContentHash, which covers the period, so a hash from another period never matches) and the answer also carries
@@ -371,7 +407,8 @@ In engine/backupsnapshot.js:
 - :909-918, the manifest phase paragraph: after "the distinct names fit MAX_POOL_PER_MANIFEST ... (else weekly)" add
   "then, when input.lastSealed equals the pool hash and no name was demoted, the unchanged answer: the stat cache
   written, nothing sealed or asked, pool { end: 'unchanged', fallThrough: false, reason: null, poolCount,
-  statsWritten } (c3b)", and the successful ends listed become `complete` and `unchanged`.
+  statsWritten } (c3b)", and, before "Its fall-through ends" (:917), the new sentence "Its successful ends: complete,
+  unchanged." (the paragraph lists only the fall-through ends today; plan round 5 N3).
 - :928-932, the memoryAt seam list in the "Seams for tests" paragraph: add "a pool run that answers unchanged reads
   none (it ends before the seal, c3b)". A comment, which M2c takes out before it reads code.
 - :237-238, poolAnswer's header comment "the allowlist past the refusals (precheck exempt)" becomes "the allowlist past
@@ -421,7 +458,8 @@ unchanged run uses only routes it already answers, and the check is that the man
   and `lastSealed: 5` each reach the gate (`gated === 1`) and end `complete` (reached). Mutants: the old refusal kept
   (its test is `typeof input.lastSealed === 'string'`, so only the `'a'.repeat(64)` arm ends `input` and goes red; the
   `lastSealed: 5` arm stays green under it, and is there for the no-shape-check rule of section 3, not for this
-  mutant); the refusal dropped for a hand-over too (its arm no longer ends `input`: red).
+  mutant); the refusal dropped for a hand-over too (red at that arm's sentence assert, `'pool mode takes no
+  hand-over'`: a later refusal could still end it `input`, but never with that sentence; plan round 5 N6).
 - **U1 (unit): two pool runs over one tree, the second unchanged, nothing asked.** Tree of three text files. Run 1 on
   a fresh table completes (premise). Run 2 on a second fresh table primed with run 1's stat entries except one file's
   (so the write is observable), given `lastSealed: r1.sealedHash`, with fakeManifest, fakeList, sealMarker, a
@@ -434,7 +472,9 @@ unchanged run uses only routes it already answers, and the check is that the man
   U5 (a) is the live check); `pool` is exactly `{ end:
   'unchanged', fallThrough: false, reason: null, poolCount: <distinct names>, statsWritten: true, because: undefined,
   bucketPrefix: PFX, charge: { objects: 0, bytes: 0 }, demoted: 0 }` (premise for the charge: the gate view's
-  `extendNames` is empty, since the primed table proves no name, and fakeStore charges nothing);
+  `extendNames` is empty, since the primed table proves no name, and fakeStore charges nothing; premise for the
+  prefix: PFX is take's given bucket, :135, and fakeStore and fakePass answer `bucketPrefix: null`, :78, :88, so the
+  answer carries the GIVEN prefix, section 5's W1 paragraph);
   top-level keys exactly `ok, unchanged, sealedHash, files, skipped, skippedList, uploaded, reused, added, bucket,
   manifestAsks, statEntries, pool`; `Object.hasOwn(r, 'because')` false; `uploaded` and `reused` 0 and `added.size` 0;
   the table: the left-out file's entry now equals its entry in `r.statEntries`, every other entry equal,
@@ -449,13 +489,19 @@ unchanged run uses only routes it already answers, and the check is that the man
   `try` returns through the `finally` at :1715 and records 2, the record then null; N1 of plan round 3); `moveAll` without the `unchanged` exemption (top-level `because` is the fixed
   sentence, `unchanged` under `pool`); `setManifestNames(poolList)` on this path (`manifestNames.size` > 0);
   `poolStatWrites` not called here (the left-out entry missing); the condition reduced to a string test (the CONTROL
-  answers unchanged); `statsWritten` missing or hard-coded `false` (`pool` deepEqual). NOT killed by U1: `statsWritten`
+  answers unchanged); `statsWritten` missing or hard-coded `false` (`pool` deepEqual); the unchanged answer's
+  `bucketPrefix` forced to null (`pool` deepEqual: PFX expected; plan round 5 W1). NOT killed by U1: `statsWritten`
   hard-coded `true`, which U1's expected `true` matches; U2 (c) kills it (W5).
 - **U2 (unit): the stat cache on unchanged, the two rules and the catch.** Over U1's primed tree, each arm given the
   matching lastSealed and first asserting end `unchanged` and the whole-tree premise (for (a) and (b) the dropped
   form of "Reaching the check": `r.files`, `r.statEntriesDropped === true`, no `statEntries` key): (a) `entryHook`
-  throwing on the second file (c3a C12's mechanism, poolmode2 :1421-1426) gives `statEntriesDropped: true` (premise),
-  and a spied setStat is called 0 times; (b) with entries dropped as in (a), a table entry for a listed file whose
+  recording every path it is called with into `hooked` and throwing on the second file (c3a C12's mechanism,
+  poolmode2 :1421-1426) gives, first, `hooked` deepEqual to the first two files in walk order ("premise: the first
+  file was entered before the second threw", C12's assert at poolmode2 :1424 copied; plan round 5 W2), then
+  `statEntriesDropped: true` (premise), and only then a spied setStat called 0 times. The first premise is what makes
+  the mutant below killable: dropEntries (:1374) sets the flag and leaves `state.statEntries` as it stands, so with the
+  flag ignored setStat is called only if an entry was pushed before the throw; a tree whose walk order put the
+  throwing file first would pass under the mutant; (b) with entries dropped as in (a), a table entry for a listed file whose
   size differs by one is dropped, and one equal to the listing is kept (the drop rule, one field; c3a C12 pins all
   four fields on the shared function); (c) a table whose setStat throws answers `ok` true, `unchanged` true,
   `statsWritten: false`.
@@ -497,7 +543,10 @@ unchanged run uses only routes it already answers, and the check is that the man
   test). (c) a pool input with `bucket: null` whose fakeStore names no bucket, given the lastSealed: end `unchanged`
   with `pool.bucketPrefix` null; the same arm without lastSealed ends `weekly` with NO_BUCKET_WHY (CONTROL, c3a C16's
   arm). Mutants: the check after step 5 ((a) and (b) red); after step 4 ((c) red); step 3b's hash computed over `pm`
-  after step 6 instead (needs the check after 6: all three red).
+  after step 6 instead (needs the check after 6: all three red); `&& !pendingDem.length` added to step 3b's condition
+  (item 4's rejected design; `pendingDem` is the `let` at :1422, in scope at 3b and still an array there, since step 5
+  sets it null at :1632): (a)'s lastSealed arm reaches step 5, the re-gate says no, end `regate`: red (plan round 5
+  W3). U5 (a) is the check that pins item 4's call.
 - **U6 (end to end, poolmode2): two pool runs over one tree against the fake relay.** C20's run 1 (:141-160) completes
   (premise, storedOf). Run 2: `primedFrom(r1, t1)` at the real locks, then ONE file's entry left out of t2
   (`t2.dropStat(<that path>)`, premise `t2.statOf(<that path>) === null` before the run; W3: primedFrom writes every
@@ -617,8 +666,10 @@ In the c3b PR, in `.claude/plans/poolseal-10544.md` (each an added clause, nothi
   `grep -nw c3b .claude/plans/poolseal-10544.md` lists every line this section names, and these two, at 826deb601f).
 In `.claude/plans/poolup-10544.md`: :441-444 (Order of work d) stay true ("d comes after c3b"; "c3b only on a pool
 unchanged"); no edit.
-In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4 and the block's structure; no edit
-(it is c2c's record; this file says so).
+In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4 and the block's structure, and :101's
+obligation ("c3, which adds the pool's manifest, ok and unchanged answers, must revisit this list", the allowlist) is
+discharged by item 2 of "Where the plan and the code disagree" (plan round 5 N4); no edit to either (they are c2c's
+record; this file says so).
 
 ## Steps in order (files and functions)
 
@@ -634,14 +685,16 @@ In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4
 6. engine/backupsnapshot-poolmode-10544.test.js: C1m, C1's period variant and ctx (section 2a), U1 to U5, the :1222
    comment.
 7. engine/backupsnapshot-poolmode2-10544.test.js: U6, U7 (arms (a) and (b)) and U8.
-8. Each mutant of sections 2a and 8 applied by hand, seen red, reverted; recorded in the PR body with the arm that
+8. Each mutant of sections 2a, 5 (the bucketPrefix one) and 8 applied by hand (U5's list includes item 4's rejected
+   design, `&& !pendingDem.length`), seen red, reverted; recorded in the PR body with the arm that
    went red. Every one is a hand edit of the code named; the rejected design of item 8 is applied as its U7 stand-in.
 9. The plan edits of section 9; `yarn test:pre-pr`; the review loop until a round has no BLOCKER, WARNING or
    CONVENTION; merge through the pool.
 
 ## Merge order
 
-c3a3 (#12135) is merged: it is on origin/main at fc5b046d91, and this branch is rebased onto it (HEAD 826deb601f). c3b
+c3a3 (#12135) is merged: it is on origin/main at fc5b046d91, and this branch is rebased onto it (read at 826deb601f; the code is byte for byte the same at
+HEAD 61370917c6). c3b
 goes second. It keeps c3a3's seams as they are (the `after-manifest-names` seam inside step 12's try, straight after
 setManifestNames, section 4), adds no seam, and changes no M2 check; step 3b sits between steps 3 and 4, so no memoryAt
 point moves relative to the stringify, post, ask, batches or names it reads. c3a3's M2 figures were taken on runs
@@ -669,7 +722,9 @@ both pool files, M2 included.
    demotion does not block the unchanged answer, because no relay object is missing (it is a wrong prediction, fixed by
    this answer's stat writes), and the hash equality already says the file's names are the earlier manifest's.
    Rejected: also requiring `pendingDem` empty, which would make every unchanged run with one stale cache entry seal a
-   new manifest and spend a grant for nothing.
+   new manifest and spend a grant for nothing. Pinned by U5 (a): its lastSealed arm has a names demotion pending at
+   step 5 and expects `unchanged`, so the rejected design (`&& !pendingDem.length` in step 3b's condition) turns it red
+   (`regate`), and step 8 records that mutant (plan round 5 W3).
    The REASON for the demotion term is restated (plan round 1 W1). The sketch's reason, "the earlier manifest named an
    object the relay did not keep" (poolseal-10544.md :1792), does not hold as a reason: by item 8 a missing object
    that the walk re-stores leaves the earlier manifest whole, and a demoted name that reaches step 3b was re-stored
@@ -762,7 +817,10 @@ both pool files, M2 included.
   demoted, a rotation happened or the bucket changed (parent P4; c3a "Not in this slice"); the compaction of the
   table before the state write for this ending (c3a D8); the weekly runs' stat cache writes, the weekly unchanged
   ending's included (parent Review 30's second half, "an unchanged weekly run writes its stat entries after its final
-  state write").
+  state write"); no failure mark and the run mark cleared on an unchanged pool ending (parent P4, Review 30; plan
+  round 5 N5). And d reads a null `pool.bucketPrefix` on an unchanged answer as unknown, never as a bucket change:
+  P4's bucket-change drop compares two non-null prefixes, as withRun's weekly rule does (backupstate.js:561), and a
+  null never overwrites the state block's known `bucket` (section 5, plan round 5 W1).
 - Skipping the extend pass or the walk on a run expected to be unchanged: the hash needs the walk's reading of every
   file; any earlier guess would be a prediction, and the parent's walk rule (section 3, "prediction never replaces reading") forbids answering on one.
 - Any relay change, and any change to poolfake-10544.js.
