@@ -1658,3 +1658,141 @@ test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, betw
     assert.deepEqual(naming, allowed, `${f}: the only code lines naming memoryAt are its sites and hand-overs (found: ${naming.map((i) => lines[i]).join(' | ')})`);
   }
 });
+
+/* ---- kosmos#10544 c3b (plan .claude/plans/poolunch-10544.md "Checks to write"): the unchanged answer end to end,
+   against the fake relay. Each arm follows "Reaching the check": its end first, then the walk over the whole tree. ---- */
+const U_TREE = () => ({ 'a/1.txt': text(30, 'v1'), 'a/2.txt': text(30, 'v2'), 'a/3.txt': text(30, 'v3') });
+function unchangedOver(r, n, label = '') {
+  assert.equal(r.pool.end, 'unchanged', `${label}${r.pool.end}: ${r.pool.because} / ${r.because}`);
+  assert.equal(r.files, n, `${label}premise: the walk covered the whole tree`);
+  assert.equal(r.statEntries.length, n, `${label}premise: one entry per file`);
+}
+const MANIFEST_ROUTES = () => [up.MANIFEST_ROUTE, up.MANIFEST_POOL_ROUTE];
+/* Run 1 over the tree on a fresh table and relay: it completes, and its answer and table prime every later run. */
+async function firstRun(k, w, b) {
+  const t1 = await newTable();
+  const r1 = await take(k, w, t1, relay(b));
+  reached(r1); assert.equal(r1.pool.end, 'complete', `premise: ${r1.pool.end}: ${r1.pool.because}`);
+  assert.match(r1.sealedHash, /^[0-9a-f]{64}$/, 'premise: a pool hash');
+  storedOf(r1);
+  return { r1, t1 };
+}
+
+test('c3b U6 end to end: a second pool run over one tree answers unchanged, sends nothing, writes its stat cache; withRun keeps sealed', () => at(async (b) => {
+  const w = tree(U_TREE());
+  const k = keys();
+  try {
+    const { r1, t1 } = await firstRun(k, w, b);
+    const run2 = async (lastSealed, lockOf) => {
+      const t2 = await primedFrom(r1, t1, lockOf);
+      t2.dropStat('a/3.txt');
+      assert.equal(t2.statOf('a/3.txt'), null, 'premise: the left-out entry is absent');
+      const c2 = relayK(b, r1), seen = [];
+      let views = null;
+      const bud = budget((v) => { views = v; return { objects: v.extendNames.length, bytes: 2 ** 30 }; });
+      const p0 = puts(b).length, m0 = manifestPuts(b).length;
+      const r2 = await take(k, w, null, c2, Object.assign(poolForm(b, t2), { lastSealed }), Object.assign(bud, { memoryAt: (point) => seen.push(point) }));
+      return { r2, t2, c2, seen, views, newPuts: puts(b).length - p0, newManifests: manifestPuts(b).length - m0 };
+    };
+    const u = await run2(r1.sealedHash);
+    unchangedOver(u.r2, 3);
+    assert.equal(u.views.extendNames.length, 0, 'premise: every lock is long, so the pass asks nothing');
+    for (const route of [...MANIFEST_ROUTES(), up.GRANT_ROUTE, up.POOL_HEAD_ROUTE, up.EXTEND_ROUTE]) assert.equal(count(u.c2, route), 0, `nothing sent: ${route}`);
+    assert.equal(u.newPuts, 0, 'no pool PUT');
+    assert.equal(u.newManifests, 0, 'no manifest PUT');
+    assert.deepEqual(u.seen, [], 'an unchanged run reads no memory seam');
+    const left = u.r2.statEntries.find((e) => e.path === 'a/3.txt');
+    assert.ok(left, 'premise: the run entered the left-out file');
+    assert.deepEqual(u.t2.statOf('a/3.txt'), left, 'the left-out entry is written');
+    for (const e of u.r2.statEntries) assert.deepEqual(u.t2.statOf(e.path), e, `${e.path}: equal to this run's entry`);
+    // withRun over the answer: a slot with no sealed gains none; a slot with another sealed keeps it.
+    const bare = { label: PERIOD, bucket: 'bucket/', index: new Map() };
+    const out = bs.withRun({ periods: [bare] }, bare, u.r2).periods[0];
+    assert.equal(Object.hasOwn(out, 'sealed'), false, 'withRun writes no sealed from an unchanged answer');
+    assert.equal(out.bucket, 'bucket/');
+    assert.equal(out.index.size, 0);
+    assert.notEqual('a'.repeat(64), u.r2.sealedHash, 'premise: the slot\'s sealed differs from the answer\'s');
+    const other = { label: PERIOD, bucket: 'bucket/', index: new Map(), sealed: 'a'.repeat(64) };
+    assert.equal(bs.withRun({ periods: [other] }, other, u.r2).periods[0].sealed, 'a'.repeat(64), 'an unchanged answer keeps the period\'s sealed');
+    // Second arm: one name PROVED short, so the pass extends it; still unchanged, still no manifest route.
+    const N = nameOfFile(k, w, 'a/1.txt');
+    const s = await run2(r1.sealedHash, (n) => (n === N ? FLOOR() - 1 : null));
+    unchangedOver(s.r2, 3, 'short: ');
+    assert.equal(s.views.extendNames.length, 1, 'short: premise, the figure admits the pass\'s one object');
+    assert.equal(count(s.c2, up.EXTEND_ROUTE), 1, 'short: exactly the pass\'s /extend');
+    for (const route of MANIFEST_ROUTES()) assert.equal(count(s.c2, route), 0, `short: ${route}`);
+    assert.equal(s.newManifests, 0);
+    // CONTROL: a lastSealed that matches nothing seals, adds one manifest PUT, and reads every seam.
+    const c = await run2('f'.repeat(64));
+    reached(c.r2); assert.equal(c.r2.pool.end, 'complete', `CONTROL: ${c.r2.pool.end}: ${c.r2.pool.because}`);
+    assert.equal(c.newManifests, 1, 'CONTROL: one manifest PUT');
+    assert.deepEqual(c.seen, M2_POINTS, 'CONTROL: the hook is live');
+  } finally { w.done(); }
+}));
+
+test('c3b U7 end to end: a name the table does not hold as PROVED, its object gone and PUT again, still answers unchanged', () => at(async (b) => {
+  const w = tree(U_TREE());
+  const k = keys();
+  try {
+    const { r1, t1 } = await firstRun(k, w, b);
+    const N = nameOfFile(k, w, 'a/2.txt');
+    const arm = async (label, unprove, heads) => {
+      b.stored.delete(keyOf(N));
+      assert.equal(b.stored.has(keyOf(N)), false, `${label}: premise, N's object is gone`);
+      const t2 = await primedFrom(r1, t1);
+      await unprove(t2);
+      const c2 = relayK(b, r1);
+      const p0 = puts(b).length, m0 = manifestPuts(b).length;
+      const r2 = await take(k, w, null, c2, Object.assign(poolForm(b, t2), { lastSealed: r1.sealedHash }),
+        budget((v) => ({ objects: v.extendNames.length + 1, bytes: 2 ** 30 })));
+      unchangedOver(r2, 3, `${label}: `);
+      assert.equal(r2.sealedHash, r1.sealedHash);
+      assert.equal(r2.pool.demoted, 0, `${label}: no name demoted in the run`);
+      assert.equal(count(c2, up.POOL_HEAD_ROUTE), heads, `${label}: pool HEADs`);
+      assert.equal(count(c2, up.GRANT_ROUTE), 1, `${label}: one grant`);
+      assert.deepEqual(puts(b).slice(p0).map(([, key]) => key), [keyOf(N)], `${label}: the one PUT is N's`);
+      assert.equal(b.stored.has(keyOf(N)), true);
+      const lock = Date.parse(b.locks.get(keyOf(N)));
+      assert.ok(lock >= FLOOR(), `${label}: N locked at or past the floor`);
+      const e = await t2.entry(N);
+      assert.ok(e && e.proved && e.proved.lock === lock, `${label}: N PROVED at that lock`);
+      for (const route of MANIFEST_ROUTES()) assert.equal(count(c2, route), 0, `${label}: ${route}`);
+      assert.equal(manifestPuts(b).length, m0, `${label}: no manifest PUT`);
+    };
+    // (a) The CANDIDATE path: N demoted back to its seals (what an eviction also leaves), so the walk HEADs it first.
+    await arm('(a)', async (t2) => {
+      assert.equal(await t2.demote(N), true);
+      const e = await t2.entry(N);
+      assert.ok(e && e.proved === null && e.seals.length >= 1, '(a) premise: N is a CANDIDATE (seals, not PROVED)');
+    }, 1);
+    // (b) The no-entry path: N's entry dropped, so the walk PUTs it with no HEAD.
+    await arm('(b)', async (t2) => {
+      assert.equal(await t2.drop(N), true);
+      assert.equal(await t2.entry(N), null, '(b) premise: N has no entry');
+    }, 0);
+  } finally { w.done(); }
+}));
+
+test('c3b U8 end to end: the pool hash covers the period; a lastSealed from last week seals', () => at(async (b) => {
+  const w = tree(U_TREE());
+  const k = keys();
+  try {
+    const { r1, t1 } = await firstRun(k, w, b);
+    const om = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, chunksOf.get(r1).bytes);
+    assert.ok(om, 'premise: the sealed manifest opens');
+    const inOrder = Object.assign({}, om, { files: om.files.map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, chunks: f.chunks })),
+      redacted: om.redacted.map((x) => ({ path: x.path, kinds: x.kinds.map((y) => ({ kind: y.kind, count: y.count })) })) });
+    assert.equal(snap.poolContentHash(k.ctx, k.member.pk, om.namingKeyId, inOrder), r1.sealedHash, 'premise: the rebuild is exact');
+    const prev = snap.poolContentHash(Object.assign({}, k.ctx, { period: snap.periodOf(T0 - WEEK) }), k.member.pk, om.namingKeyId, inOrder);
+    assert.notEqual(prev, r1.sealedHash, 'the same tree under the same keys hashes apart in two periods');
+    const t2 = await primedFrom(r1, t1);
+    t2.dropStat('a/3.txt');
+    const m0 = manifestPuts(b).length;
+    const r2 = await take(k, w, null, relayK(b, r1), Object.assign(poolForm(b, t2), { lastSealed: prev }),
+      budget((v) => ({ objects: v.extendNames.length, bytes: 2 ** 30 })));
+    reached(r2); assert.equal(r2.pool.end, 'complete', `${r2.pool.end}: ${r2.pool.because}`);
+    assert.equal(r2.sealedHash, r1.sealedHash);
+    assert.notEqual(r2.sealedHash, prev);
+    assert.equal(manifestPuts(b).length, m0 + 1, 'one manifest PUT');
+  } finally { w.done(); }
+}));
