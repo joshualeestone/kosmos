@@ -90,7 +90,8 @@ Rejected, with the reason:
 
 ```
 const poolKeyId = namingKeyIdOf(poolNamingKey);
-const poolHash = poolContentHash(ctx, memberPk, poolKeyId, { files, redacted, skipped, skippedNotListed: skippedExtra });
+const hashed = { files, redacted, skipped, skippedNotListed: skippedExtra };
+const poolHash = poolContentHash(ctx, memberPk, poolKeyId, hashed);
 const last = input.lastSealed;   // read once
 if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.size === 0) {
   let statsWritten = true;
@@ -108,8 +109,12 @@ if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.siz
   M2c's naming check :1654-1659 allows).
 - The hash is the same value step 6 used to compute: poolContentHash (:979-982) reads only `m.files`, `m.redacted`,
   `m.skipped` and `m.skippedNotListed` plus the key id, `ctx.epoch`, the member key and (after section 2a)
-  `ctx.period`, none of which any step between 3b and 6 writes, and step 6's `pm` carries exactly these same four values (the
-  same arrays, :1636-1637) with `namingKeyId: namingKeyIdOf(poolNamingKey)`. Nothing between 3b and 6 writes them
+  `ctx.period`, none of which any step between 3b and 6 writes, and step 6's `pm` is built from the same `hashed`
+  object (`let pm = Object.assign({ format, takenAt, namingKeyId: poolKeyId, namingKey, objects: poolObjects },
+  hashed)`, code round 1 W3), so the hash input and the sealed manifest are one object and cannot disagree. The seal
+  writes keys sorted, so the manifest's key order changes nothing; the hash reads the four fields by name. M2c pins
+  no line of `pm` (its hand-over pins are the two lines after it), so it stays green. U9 (section 8) is the check with
+  `skippedNotListed` above 0. Nothing between 3b and 6 writes them
   (step 4 reads a prefix, step 5 hands the re-gate frozen views of rows, not of `files`). Step 6 keeps
   `namingKeyId: poolKeyId` in `pm` so the two cannot name different key ids, and the ok answer's `sealedHash:
   poolHash` (:1713) is unchanged in text. c3a2's C2 arm (poolmode2 :1063, sealedHash equals poolContentHash over the
@@ -401,7 +406,8 @@ In engine/backupsnapshot.js:
 - :216-217, the refusal and its comment "The unchanged answer is c3b's (plan poolseal-10544)" (section 3).
 - :815-817, the lastSealed paragraph of takeSnapshot's doc: add "In pool mode the hash is the pool hash
   (poolContentHash, which covers the period, so a hash from another period never matches) and the answer also carries
-  `pool` { end: 'unchanged', ... } (kosmos#10544 c3b); a run with a demoted name always seals."
+  `pool` { end: 'unchanged', ... } (kosmos#10544 c3b); a run with a demoted name never answers unchanged." (code
+  round 1 N1: it can still end at step 4, 5 or 8 and seal nothing, so "always seals" was not true.)
 - :975-978, poolContentHash's comment, and :981, its array: the period added (section 2a).
 - :867, "Every answer but a complete one is ok false with a `pool` field" becomes "Every answer but a complete or an
   unchanged one is ok false with a `pool` field" (W7: after c3b the unchanged answer is ok true too).
@@ -556,12 +562,24 @@ unchanged run uses only routes it already answers, and the check is that the man
   with `pool.bucketPrefix` null; the same arm without lastSealed ends `weekly` with NO_BUCKET_WHY (CONTROL, c3a C16's
   arm). (d) (plan round 6 N4) the three-name tree given the matching lastSealed and `deps.maxPoolPerManifest: 2`: end
   `weekly` with TOO_MANY_POOL_WHY (step 3 first); CONTROL in the same test, the same run at `maxPoolPerManifest: 3`
-  answers `unchanged`. Mutants: step 3b (the hash and the check) moved above step 3 ((d) red: it answers unchanged);
+  answers `unchanged`. (a) also pins `pool.poolCount` (code round 1 W1): its two files have one content, so one name
+  (premise `go.r.pool.poolCount === 1`, and `files` is 2), and the unchanged answer's `poolCount` is 1; U1's tree has
+  one name per file and cannot tell names from files. Mutants: step 3b (the hash and the check) moved above step 3 ((d) red: it answers unchanged);
   the check after step 5 ((a) and (b) red); after step 4 ((c) red); step 3b's hash computed over `pm`
   after step 6 instead (needs the check after 6: all three red); `&& !pendingDem.length` added to step 3b's condition
   (item 4's rejected design; `pendingDem` is the `let` at :1422, in scope at 3b and still an array there, since step 5
   sets it null at :1632): (a)'s lastSealed arm reaches step 5, the re-gate says no, end `regate`: red (plan round 5
   W3). U5 (a) is the check that pins item 4's call.
+- **U9 (unit, code round 1 W2 and W3): unlisted skips.** One file and the C-pre (d) fixture (`deps.fs` lists
+  MAX_SKIPPED + 1 unreadable names in a/, zero-padded so one more sorts last and the listed skips stay the same).
+  Run 1 completes (premise: `skipped` is MAX_SKIPPED + 1, `skippedList` shorter than it); its sealed manifest opens
+  with MAX_SKIPPED listed skips and `skippedNotListed` 1, and its walk-order rebuild (C2's `inOrder`, skips as
+  `{ path, why }`) hashes to `r1.sealedHash`. Run 2 on a table primed with run 1's entries, given `r1.sealedHash`:
+  unchanged, `skipped` and `skippedList` equal to run 1's. Run 3 with one more unreadable name, given the same hash:
+  complete with another hash, the same listed skips and `skippedNotListed` 2. Mutants (round 1 fold): B, C, a 0 in
+  `hashed`, a 0 in the hash call only, a 0 in `pm` only; each red here.
+  C2 (poolmode2) gains an unchanged arm over its own tree (a/3.txt listed and skipped): `skipped` 1 and
+  `skippedList` and `files` equal to the first run's (W2; kills C where `skippedExtra` is 0).
 - **U6 (end to end, poolmode2): two pool runs over one tree against the fake relay.** C20's run 1 (:141-160) completes
   (premise, storedOf). Run 2: `primedFrom(r1, t1)` at the real locks, then ONE file's entry left out of t2
   (`t2.dropStat(<that path>)`, premise `t2.statOf(<that path>) === null` before the run; W3: primedFrom writes every
@@ -696,12 +714,12 @@ record; this file says so).
    (section 4); `snapshotInner`'s step 12 calls it on the line after the seam, inside its own try, so setManifestNames,
    the seam and the call stay three lines in that order (section 4 quotes them).
 3. engine/backupsnapshot.js `poolContentHash`: the period added, and its comment (section 2a). `snapshotInner`: step 3b
-   (section 2); step 6 takes `namingKeyId: poolKeyId` and its hash line goes.
+   (section 2); step 6 takes `namingKeyId: poolKeyId`, builds `pm` from step 3b's `hashed`, and its hash line goes.
 4. engine/backupsnapshot.js `poolAnswer`: `moveAll` exempts `unchanged` (section 5).
 5. engine/backupsnapshot.js doc and comments (section 7).
-6. engine/backupsnapshot-poolmode-10544.test.js: C1m, C1's period variant and ctx (section 2a), U1 to U5, the :1222
-   comment.
-7. engine/backupsnapshot-poolmode2-10544.test.js: U6, U7 (arms (a) and (b)) and U8.
+6. engine/backupsnapshot-poolmode-10544.test.js: C1m, C1's period variant and ctx (section 2a), U1 to U5 and U9, the
+   :1222 comment.
+7. engine/backupsnapshot-poolmode2-10544.test.js: U6, U7 (arms (a) and (b)), U8, and C2's unchanged arm.
 8. Each mutant of sections 2a, 5 (the bucketPrefix one) and 8 applied by hand (U5's list includes item 4's rejected
    design, `&& !pendingDem.length`), seen red, reverted; recorded in the PR body with the arm that
    went red. Every one is a hand edit of the code named; the rejected design of item 8 is applied as its U7 stand-in.
