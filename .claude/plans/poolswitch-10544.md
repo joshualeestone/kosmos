@@ -1116,6 +1116,10 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   PROBE'S OWN otherEpoch ANSWER (code round 1 N4; backuppoolswitch-10544.test.js): `probe()` over a stub whose
   /extend answer is in epoch 2 answers exactly `{ otherEpoch: true }` and sends no pool-head; the same stub in epoch 1
   admits (the control). Mutant: otherEpoch answered weekly (red; backuprun treats the two alike, so only this arm sees it).
+  NAME UNKNOWN (code round 2 N2; backuppoolswitch-10544.test.js): `probe()` over stubbed `up.askExtend` and
+  `up.askPoolHead` (so the parse each does is not in the way): an /extend answer that does not list the probe's name
+  unknown answers weekly with its own because and sends no pool-head; a pool-head answer that lists a head for the name
+  answers weekly with its own because; both listing it admits (the control). Mutants: either check removed (red).
 - **S4 The probe spends nothing** (backuppoolswitch-10544.test.js; review 17 N4). `probe()` alone, twice, over poolfake
   (through backuprun, run 2 would be paced or refused by the mark, 4.2): each probe's calls hold exactly one /extend
   and one pool-head and no grant route; every probe name is unknown, is 64 hex, and the two differ; the bucket's
@@ -1127,6 +1131,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   "succeeds" means the cap check at backuprun.js:244 let it run and the stub's ok is the tick's answer. Premise: the
   stub take's log holds one call, without `pool`, which it answered. Mutant: `+ MANIFEST_RESERVE` in place of
   `+ 2 * MANIFEST_RESERVE`: the 33 arm red.
+  EXPIRED (code round 2 W3): `poolOffUntil` seeded `NOW - 1` and `NOW` each log one /extend and a take with `pool`.
+  Mutants: the `> now()` half removed (red: any set value blocks, so one pool-off would be permanent); `>=` in place of
+  `>` (red: the `NOW` arm).
 - **S6 The run mark.** A WRAPPED readHeader (through `deps.poolTable`, passing through to the real one) reads the state
   file from disk when it is called: it already holds runStarted `{ period: label, kind: 'run' }` (review 5 W4:
   readHeader is the first table call of every 2d without `rotationOwed`, 4.4 step 2, and a fresh harness reaches it,
@@ -1158,6 +1165,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   on disk); `ref.state` set before the pool-off write (the pool-off arm red: the final write puts `poolOffUntil` on
   disk); `ref.state` set before the `tableKeyId` write (the `tableKeyId` arm red: the clearing write, built from
   `ref.state`, puts `tableKeyId` on disk).
+  THE HEADER READ'S DEADLINE (code round 2 N3): a wrapped readHeader records its options: `deadlineMs` is
+  `NOW + 5 minutes` (t2d is the run mark's `now()`) and `now` is the run's own clock. Mutant: readHeader given `{}`
+  (red; S17 covers only loadTable's).
 - **S7 Complete, then unchanged, end to end.** The real takeSnapshot and poolfake, two small files.
   THE HARNESS (review 1 W5). backuprun passes no `fetch`, `sleep`, `statClock` or `yielder` (backuprun.js:192-197).
   A stat entry is written only when the file's mtime and ctime are RACY_MARGIN_MS before `statClock()`
@@ -1324,6 +1334,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   made over the pre-pool `p` while the cap re-check (:244) and `cur` read the re-read one (red: 3, the pool run's 2
   lost). The first arm and the 32 arm stay green on that mutant, which is why this arm exists: S8's other mutant
   changes both uses at once.
+  FIRST PASS ONLY (code round 2 W1; 4.1, D3): a `weekly` fall-through, then a fallback answering `{ newPeriod:
+  true, grantedPeriod: next }`, then the next week's weekly ok: three takes, exactly one with `pool`, and one /extend
+  in all. Mutant: `i === 0 &&` removed (red: the granted week's pass probes again).
 - **S9 The ending table (section 4.7), one arm per row.** Stub pool answers for each end, BUILT BY the exported
   `poolAnswer` from a raw answer and the snapshot's pool state shape (:962) with `past: true`, as S19's are (review 6
   N3): so `moved`, `demoted` and `bucketPrefix` sit where the real snapshot puts them, under `pool` (`moved` by
@@ -1399,6 +1412,10 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   bucket rule; `answer.pool.demoted` read unguarded in the demoted rule. A SEEDED BUCKET (code round 1 W1): the rotate
   and moved-bucket rows also run over `bucket: 'X'` (premise: read back 'X', and the key rotated), and the bucket is
   null after. Mutant: rotate keeping the bucket (red here and in S11).
+  PRECHECK KEEPS SEALED (code round 2 N4; backuppoolswitch-10544.test.js): `endedBlock` with end `precheck` and
+  `demoted: 2` answers `deleteSealed: false`; with end `failed` it answers true (the control). No run reaches it (a
+  precheck answer carries demoted 0), so it is a stated backstop with its own arm. Mutant: `precheck` dropped from the
+  fall-through test (red).
 - **S10 The bucket rules.** Every stub answer built by `poolAnswer` as S9's are (review 6 N3). A complete answer with prefix 'P' over a null block bucket sets 'P'; an unchanged answer
   with a null prefix over block 'X' keeps 'X' and keeps `sealed`; a complete answer with prefix 'X' over 'X' changes
   nothing. FALL-THROUGH ARMS (review 1 W3): a `choice`, a `budget` and an `abandon` ending, each with prefix 'B' over
@@ -1486,6 +1503,10 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   rotationOwed arms seed `bucket: 'X'` (premise: read back) and assert the bucket null after the rotation (W1). ADOPT
   with an io load: the failure write keeps the tableKeyId written before the load, with runStarted null and the label
   failed (N3; mutant: fail() built from the block as read, red).
+  A PERIOD ALREADY ROTATED (code round 2 N4; backuppoolswitch-10544.test.js): `rotate` over `rotations: [L]` in
+  L lists L once and sets no `poolOffUntil`; over `rotations: ['2026-W39']` it trips the breaker (the control). No run
+  reaches it (a second rotation in a period is stopped by the period's failure mark), so it is a backstop with its own
+  arm. Mutant: the `.filter((r) => r !== period)` removed (red: L twice, and the breaker trips on the period itself).
 - **S12 Throws never cost the backup.** Each arm throws in BACKUPRUN'S OWN code (review 1 W8). A gate closure that
   throws is caught inside takeSnapshot (raceHook, ending `gate`) and never reaches d's catch, and a null marks field
   reads as no records, so neither is an arm here: the first is S9's `gate` row. The arms:
@@ -1597,6 +1618,9 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   from a stored manifest (the unchanged arm red); a weekly unchanged ending clearing accessFaultSince (the unchanged
   arm red); weeklyByChoice set on any ok weekly answer (the failure arm red). Premise for the failure arm: the one
   take had no `pool` and the stub answered it ok.
+  GATE CLOSED (code round 2 N1): a choice period, `poolRun` undefined, a weekly ok: `weeklyByChoice` stays null
+  (the unchanged arm is the control that the same run with the seam on sets it). Mutant: `poolRunOn(deps) &&`
+  removed from the mark's guard (red).
 - **S16 The caller's answer.** After S7's run 1, the answer has no `pool`. personalbackup's noteRun is not exported
   (personalbackup.js:884), so it is driven through `runJob` with `opts.runBackup` answering S7's run-1 answer
   (personalbackup.js:548-549; review 1 N7). It writes the same note fields (lastOk set, skippedFiles, no stopped) as
@@ -1680,6 +1704,10 @@ arm red: `opts.maxBytes` undefined). Premise: the file's
   `p`, bypassing the shared function's chargedPeriod move: the charged arm goes red (the 2 are in the run's slot).
   The move run AFTER the fall-through write: the charged arm goes red too (the file the stub reads has the 2 in the
   run's slot, whatever memory holds afterwards).
+  THE NEW WEEK'S PRE-TAKE WRITE FAILS (code round 2 W2; 4.9): the first arm's setup, with the first write naming
+  the new week rejected (premise: it is after the ending's write, which holds the OLD label's failure): the answer
+  is "could not keep the backup state", one take, and no write after the rejected one. Mutant: that catch not setting
+  `unwritable` (red: the final write runs).
 - **S20 loadTable's byte cap** (backuppooltable-10544.test.js; review 8 W1). A real table file of N bytes (asserted by
   lstat), `fs.promises.readFile` wrapped to count calls for that path and pass through:
   - `maxBytes: N - 1`: rejects coded `toolarge`, and the readFile counter is 0 (the cap is judged before the read).
