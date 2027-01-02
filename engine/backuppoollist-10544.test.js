@@ -225,6 +225,17 @@ test('C6 (c): a worst case one short of the forced pass ends budget with STALE_C
     assert.equal(r.because, pl.STALE_CHARGE_WHY);
     assert.equal(h.run.charge.objects, 0);
   } finally { await h.close(); }
+  // Both tests fail (no room on the figure AND one short of the charge): roomLeft is judged first, so STALE_ROOM_WHY.
+  const h1 = await harness({ stale: new Set([2]), worstCase: 899 });
+  try {
+    h1.fig.lastRem = { objects: 100, bytes: 2 ** 50 };
+    premiseBefore(h1, 2);
+    const r1 = await h1.send();
+    counts(h1, 2, []);
+    assert.equal(r1.ok, false);
+    assert.equal(r1.end, 'budget');
+    assert.equal(r1.because, pl.STALE_ROOM_WHY);
+  } finally { await h1.close(); }
   const h2 = await harness({ stale: new Set([2]), worstCase: 900 });
   try {
     const r2 = await h2.send();
