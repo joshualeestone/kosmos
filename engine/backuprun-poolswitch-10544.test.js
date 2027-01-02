@@ -628,3 +628,181 @@ test('S10 the next run in the next period passes the learned bucket in its pool 
   assert.deepEqual(pc.input.pool.bucket, { prefix: 'B' });
   assert.deepEqual(probes[1].bucket, { prefix: 'B' });
 });
+
+/* S11: each reading prepared on disk. */
+const NAME = 'a1'.repeat(32);
+const { namingKeyId } = require('./backupkeys');
+async function prepared(kind, over, periods) {
+  const P = newPair();
+  const other = blockFor();
+  const block = blockFor(over);
+  const nk = namingKeyId(block.namingKey);
+  if (kind === 'STRAY' || kind === 'MISMATCH') await pt.startTable(P.org, P.member, other);
+  if (kind === 'ADOPT' || kind === 'MATCH') {
+    const t = await pt.startTable(P.org, P.member, block);
+    await t.addSeal(NAME, { md5: 'ab'.repeat(16), size: 100, period: LABEL });
+  }
+  if (kind === 'MOVED') block.tableKeyId = namingKeyId(other.namingKey);
+  if (kind === 'MATCH' || kind === 'MISSING' || kind === 'MISMATCH') block.tableKeyId = nk;
+  if (kind === 'owed') block.rotationOwed = true;
+  const seeded = await seed(P, { block, periods });
+  if (kind !== 'owed') assert.equal(pt.reading(seeded.pool, await pt.readHeader(P.org, P.member)), kind, `premise: the prepared reading is ${kind}`);
+  const f = pt.fileFor(P.org, P.member);
+  return { P, seeded, nk, f, bytes: () => (fs.existsSync(f) ? fs.readFileSync(f) : null) };
+}
+function countTableReads(f) {
+  const real = fs.promises.readFile;
+  const log = { n: 0 };
+  fs.promises.readFile = function (p, ...rest) { if (p === f) log.n += 1; return real.call(this, p, ...rest); };
+  log.restore = () => { fs.promises.readFile = real; };
+  return log;
+}
+test('S11 FRESH, STRAY and MOVED start a table before tableKeyId is written; ADOPT sets tableKeyId and loads; MATCH loads the prepared table', async () => {
+  for (const kind of ['FRESH', 'STRAY', 'MOVED']) {
+    const x = await prepared(kind);
+    let keyAtStart;
+    const t = tableSeam({ startTable: (real, org, member, b) => { keyAtStart = bs.readState(org, member).state.pool.tableKeyId; return real(org, member, b); } });
+    const take = stubTake();
+    await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: take, poolTable: t.seam });
+    assert.equal(t.counts.startTable, 1, kind);
+    assert.equal(keyAtStart, x.seeded.pool.tableKeyId, `${kind}: the OLD tableKeyId when the file was made`);
+    const st = await readBack(x.P);
+    assert.equal(st.pool.tableKeyId, x.nk, kind);
+    assert.equal(st.pool.rotationOwed, null, kind);
+    assert.ok(take.calls[0].pool, `${kind}: the pool take ran`);
+  }
+  let x = await prepared('ADOPT');
+  let t = tableSeam();
+  await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: stubTake(), poolTable: t.seam });
+  assert.equal(t.counts.loadTable, 1);
+  assert.equal(t.counts.startTable, 0);
+  assert.equal((await readBack(x.P)).pool.tableKeyId, x.nk);
+  x = await prepared('MATCH');
+  const b0 = x.bytes();
+  assert.ok(b0 && b0.length > 0, 'premise: the prepared file is non-empty');
+  let peeked = null, same = null;
+  t = tableSeam();
+  await runWith(x.P, { macRequest: relayStub().macRequest, poolTable: t.seam, takeSnapshot: stubTake((input) => { peeked = input.pool.table.peek(NAME); same = x.bytes().equals(b0); return FALL('weekly'); }) });
+  assert.equal(t.counts.loadTable, 1); assert.equal(t.counts.startTable, 0);
+  assert.ok(peeked, 'the take\'s table holds the prepared name');
+  assert.equal(same, true, 'the file unchanged before the take');
+  assert.equal((await readBack(x.P)).pool.rotationOwed, null);
+});
+test('S11 MISSING, MISMATCH and rotationOwed rotate in one write, then a second run in the period sends nothing; after a rotation the take has the new key and no lastSealed', async () => {
+  for (const kind of ['MISSING', 'MISMATCH', 'owed']) {
+    const x = await prepared(kind, undefined, sealedSeed());
+    const b0 = x.bytes();
+    const relay = relayStub();
+    const take = stubTake();
+    const log = wrapWrites();
+    try { await runWith(x.P, { macRequest: relay.macRequest, takeSnapshot: take }); } finally { log.restore(); }
+    const st = await readBack(x.P);
+    assert.ok(!st.pool.namingKey.equals(x.seeded.pool.namingKey), `premise (${kind}): it rotated`);
+    assert.equal(relay.count(up.EXTEND_ROUTE), 1, `premise (${kind}): the probe admitted`);
+    const rot = log.filter((e) => e.pool && !e.pool.namingKey.equals(x.seeded.pool.namingKey));
+    assert.ok(rot.length >= 1 && rot[0].pool.runStarted === null, `${kind}: the rotation write clears the run mark`);
+    assert.equal(st.pool.runStarted, null, kind);
+    assert.equal(reasonOf(st, LABEL), 'failure', kind);
+    assert.ok(st.pool.rotations.includes(LABEL), kind);
+    assert.equal(st.pool.rotationOwed, null, kind);
+    assert.deepEqual(x.bytes(), b0, `${kind}: no table file made or changed`);
+    assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
+    assert.equal(take.calls[0].input.lastSealed, undefined, `${kind}: no lastSealed after a rotation`);
+    assert.ok(take.calls[0].input.poolNamingKey.equals(st.pool.namingKey), `${kind}: the take has the NEW key`);
+    assert.notEqual(slotOf(st, LABEL).sealed, SEED_SEALED, `${kind}: the old sealed is gone`);
+    // the second run in the same period
+    const mid = await bs.readStateAsync(x.P.org, x.P.member);
+    const slot = slotOf(mid.state, LABEL);
+    if (slot.askedAt) { slot.askedAt -= PACE_MS; await bs.writeStateAsync(x.P.org, x.P.member, mid.state); }
+    const relay2 = relayStub();
+    const take2 = stubTake();
+    await runWith(x.P, { macRequest: relay2.macRequest, takeSnapshot: take2 });
+    assert.equal(relay2.calls.length, 0, `${kind}: no probe in the same period`);
+    assert.equal(take2.calls.length, 1); assert.equal(take2.calls[0].pool, false);
+    assert.ok((await readBack(x.P)).pool.namingKey.equals(st.pool.namingKey), `${kind}: the key the rotation wrote`);
+  }
+});
+const coded = (code) => Object.assign(new Error(`a ${code} load`), { code });
+async function loadFails(code, extra) {
+  const x = await prepared('MATCH');
+  const seen = [];
+  const t = tableSeam({ loadTable: async (real, org, member, b, o) => {
+    if (code === 'mismatch') {
+      const lines = fs.readFileSync(x.f, 'utf8').split('\n');
+      const h = JSON.parse(lines[0]); h.namingKeyId = 'ee'.repeat(16); lines[0] = JSON.stringify(h);
+      fs.writeFileSync(x.f, lines.join('\n'));
+      try { return await real(org, member, b, o); } catch (e) { seen.push(e.code); throw e; }
+    }
+    seen.push(code); throw coded(code);
+  } });
+  const take = stubTake();
+  await runWith(x.P, Object.assign({ macRequest: relayStub().macRequest, takeSnapshot: take, poolTable: t.seam }, extra));
+  assert.deepEqual(seen, [code], `premise: the wrapper's log holds ${code}`);
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
+  const st = await readBack(x.P);
+  assert.equal(st.pool.runStarted, null); assert.equal(reasonOf(st, LABEL), 'failure');
+  return { x, st };
+}
+test('S11 a corrupt, mismatch or toolarge load sets rotationOwed; an io load does not', async () => {
+  for (const code of ['corrupt', 'mismatch', 'toolarge']) assert.equal((await loadFails(code)).st.pool.rotationOwed, true, code);
+  assert.equal((await loadFails('io')).st.pool.rotationOwed, null, 'io owes nothing');
+});
+test('S11 after a toolarge load the next run, in the next period, rotates at 2d and makes no table', async () => {
+  const { x } = await loadFails('toolarge');
+  const b0 = x.bytes();
+  const next = snap.periodOf(NOW + WEEK_MS);
+  await runWith(x.P, { now: () => NOW + WEEK_MS, poolProbe: async () => ({ admit: true, period: next, remaining: { objects: 1e6, bytes: 2 ** 50 } }), takeSnapshot: stubTake() });
+  const st = await readBack(x.P);
+  assert.ok(!st.pool.namingKey.equals(x.seeded.pool.namingKey), 'rotated');
+  assert.equal(st.pool.rotationOwed, null);
+  assert.deepEqual(x.bytes(), b0, 'the table file unchanged');
+});
+test('S11 the cap: N - 1 refuses before the read and owes a rotation; N loads; production passes POOL_TABLE_LOAD_MAX on MATCH and ADOPT; a bad cap is io', async () => {
+  let x = await prepared('MATCH');
+  const N = fs.lstatSync(x.f).size;
+  let reads = countTableReads(x.f);
+  let take = stubTake();
+  try { await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: take, poolTableLoadMax: N - 1 }); } finally { reads.restore(); }
+  assert.equal(reads.n, 0, 'the cap, not a read, refused it');
+  let st = await readBack(x.P);
+  assert.equal(st.pool.rotationOwed, true); assert.equal(st.pool.runStarted, null); assert.equal(reasonOf(st, LABEL), 'failure');
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
+  x = await prepared('MATCH');
+  take = stubTake();
+  await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: take, poolTableLoadMax: fs.lstatSync(x.f).size });
+  assert.equal(take.calls[0].pool, true, 'the boundary loads');
+  assert.equal((await readBack(x.P)).pool.rotationOwed, null);
+  for (const kind of ['MATCH', 'ADOPT']) {
+    x = await prepared(kind);
+    const caps = [];
+    const t = tableSeam({ loadTable: (real, org, member, b, o) => { caps.push(o.maxBytes); return real(org, member, b, o); } });
+    await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: stubTake(), poolTable: t.seam });
+    assert.deepEqual(caps, [ps.POOL_TABLE_LOAD_MAX], `${kind}: the production figure`);
+  }
+  for (const bad of ['268435456', 268435456.5, 0, Infinity]) {
+    x = await prepared('MATCH');
+    const t = tableSeam();
+    reads = countTableReads(x.f);
+    take = stubTake();
+    try { await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: take, poolTable: t.seam, poolTableLoadMax: bad }); } finally { reads.restore(); }
+    assert.equal(t.counts.loadTable, 0, `${String(bad)}: loadTable not called`);
+    assert.equal(reads.n, 0);
+    st = await readBack(x.P);
+    assert.equal(reasonOf(st, LABEL), 'failure'); assert.equal(st.pool.runStarted, null); assert.equal(st.pool.rotationOwed, null, String(bad));
+    assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false);
+  }
+});
+test('S11 the 28-day breaker at 2d: a rotation 7 periods after another turns the pool off; 8 does not; over rotationOwed and over MISSING', async () => {
+  const { periodEndMs } = require('./backuppoolwalk');
+  for (const kind of ['owed', 'MISSING']) {
+    for (const [k, off] of [[7, true], [8, false]]) {
+      const earlier = snap.periodOf(NOW - k * WEEK_MS);
+      assert.equal(periodEndMs(LABEL) - periodEndMs(earlier), k * WEEK_MS, 'premise: the difference');
+      const x = await prepared(kind, { rotations: [earlier] });
+      await runWith(x.P, { macRequest: relayStub().macRequest, takeSnapshot: stubTake() });
+      const st = await readBack(x.P);
+      assert.ok(!st.pool.namingKey.equals(x.seeded.pool.namingKey), 'premise: it rotated');
+      assert.equal(st.pool.poolOffUntil, off ? NOW + 28 * DAY : null, `${kind} ${k}`);
+    }
+  }
+});
