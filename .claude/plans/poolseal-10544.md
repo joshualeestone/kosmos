@@ -690,11 +690,15 @@ carried naming key and reads each chunk at its pool key.
     order above, so removing a site or moving it across another goes red (review round 3 N5), and its hook checks the
     state each position implies (no manifest grant asked and uploadManifest's copy taken at upload-before-ask, no
     /manifest-pool call at after-batches, the names in the table and no stat entry yet at after-manifest-names);
-    M2c, reading the three files' source, pins each site to its neighbours (after-stringify straight after the
+    M2c, reading the three files' source, requires each site to be, once, a line that is exactly its one canonical
+    synchronous call (code round 3 W1) and pins it to its neighbours (after-stringify straight after the
     stringify, after-post straight after `json = null;` and the post, upload-before-ask after the owners Set and
     straight before the grant loop, after-batches straight after poolBatchesOf, after-manifest-names straight after
     setManifestNames), because the key sets, the batches and sealOffThread's string are locals no runtime state in
-    the test can see (code round 2 W1, W2, W3), so moving a site, even one line, goes red; and M2b, the same tree run with memoryAt
+    the test can see (code round 2 W1, W2, W3), so a removal, a move (even one line) or a deferral of a site goes red,
+    and M2a's "once each" reds a second call placed anywhere else; code added just above a site that stays put (an
+    await, a release, anything that changes what is held at the reading) is not seen by any check and is a review
+    question (code round 3 W2); and M2b, the same tree run with memoryAt
     undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
     `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
     manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,

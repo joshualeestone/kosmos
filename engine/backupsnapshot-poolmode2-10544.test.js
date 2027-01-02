@@ -1471,11 +1471,15 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    after-manifest-names the table already holds the manifest's names and no stat entry yet (code round 2 W3). Those
    states cannot see every move: the two sites inside sealOffThread reach no test observable, and uploadManifest's key
    sets and sendPoolList's batches are locals no test can read. So M2c reads the source (code round 2 W1, W2, N1, N4):
-   each of the five sites is a call line of its own (not a comment), once, with the exact neighbours section 8 names:
-   after-stringify straight after the stringify, after-post straight after `json = null;` which is straight after the
-   postMessage, upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches
-   straight after poolBatchesOf, after-manifest-names straight after setManifestNames. A move of any site, even one
-   line, goes red; so does a reformat of a neighbour line (the safe direction).
+   each of the five sites is, once, a line that is exactly its one canonical synchronous call (code round 3 W1: not a
+   comment, not deferred, not the call text in a string), with the exact neighbours section 8 names: after-stringify
+   straight after the stringify, after-post straight after `json = null;` which is straight after the postMessage,
+   upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches straight
+   after poolBatchesOf, after-manifest-names straight after setManifestNames. So a removal, a move (even one line) or
+   a deferral of a site goes red, and M2a's "once each" reds a second call placed anywhere else; so does a reformat of
+   a site or a neighbour line (the safe direction). Not seen by any check (code round 3 W2): code added just above a
+   site that stays put (an await, a release, anything that changes what is held at the reading); that is a review
+   question.
    M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
    the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
    out. */
