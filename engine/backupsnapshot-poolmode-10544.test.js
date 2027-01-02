@@ -1644,6 +1644,9 @@ test('c3b U5 the check sits after steps 2 and 3 and before steps 4 and 5', async
     completed(go.r, '(a) the lastSealed source');
     const a = await arm(true, go.r.sealedHash);
     unchangedOver(a.r, 2, false, '(a) ');
+    // Code round 1 W1: two files, one content, so one name; the unchanged answer counts names, not files.
+    assert.equal(go.r.pool.poolCount, 1, '(a) premise: the two files are one pool name');
+    assert.equal(a.r.pool.poolCount, 1, '(a) poolCount counts the distinct names (two files, one name)');
     assert.deepEqual(a.views.map((v) => v.phase), ['pass'], '(a) no walk re-gate');
     assert.equal(a.store.calls.length, 1, '(a) the walk ran its batch');
     assert.equal(a.r.manifestAsks, 0);
@@ -1673,4 +1676,48 @@ test('c3b U5 the check sits after steps 2 and 3 and before steps 4 and 5', async
     const rdc = await take(k, w3, await newTable(), { lastSealed: r0.sealedHash }, { maxPoolPerManifest: 3 });
     unchangedOver(rdc, 3, false, '(d) CONTROL ');
   } finally { w.done(); w3.done(); }
+});
+
+test('c3b U9 unlisted skips (code round 1 W2, W3): the sealed manifest and the hash carry them, unchanged counts them, one more seals', async () => {
+  // The C-pre (d) fixture: deps.fs lists n names in a/ that cannot be read, so past MAX_SKIPPED the walk only counts them.
+  // The names are zero-padded, so the n + 1st sorts last and the listed skips stay the same.
+  const MAX_SKIPPED = 100000;   // backupsnapshot.js's MAX_SKIPPED, which it does not export
+  const w = tree({ 'a/one.txt': text(20, 'g1') });
+  const k = keys();
+  const dir = path.join(w.root, 'a');
+  const ghostFs = (n) => Object.assign({}, fs, {
+    readdirSync: (p, o) => (p === dir ? fs.readdirSync(p, o).concat(Array.from({ length: n }, (_, i) => `ghost-${String(i).padStart(6, '0')}`)) : fs.readdirSync(p, o)),
+    lstatSync: (p, o) => { if (path.dirname(p) === dir && path.basename(p).startsWith('ghost-')) throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return fs.lstatSync(p, o); } });
+  const { isDeepStrictEqual } = require('node:util');   // a failure here must not print 100,000 skips
+  const opened = (fm) => bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, fm.calls[fm.calls.length - 1].bytes);
+  try {
+    const fm1 = fakeManifest();
+    const r1 = await take(k, w, await newTable(), {}, { fs: ghostFs(MAX_SKIPPED + 1), uploadManifest: fm1.fn });
+    completed(r1);
+    assert.equal(r1.skipped, MAX_SKIPPED + 1, 'premise: every skip counted, one past MAX_SKIPPED');
+    assert.ok(r1.skippedList.length > 0 && r1.skippedList.length < r1.skipped, 'premise: the answer lists some skips, not all');
+    // W3: the sealed manifest says one unlisted skip, and its hash is the answer's (so the hash took the same count).
+    const om = opened(fm1);
+    assert.ok(om, 'premise: the sealed manifest opens');
+    assert.equal(om.skipped.length, MAX_SKIPPED, 'premise: the manifest lists MAX_SKIPPED skips');
+    assert.equal(om.skippedNotListed, 1, 'the sealed manifest counts the unlisted skip');
+    // The seal writes keys sorted; the hash was taken over the walk's own field order (C2's rebuild).
+    const inOrder = Object.assign({}, om, { files: om.files.map((f) => ({ path: f.path, size: f.size, sha256: f.sha256, chunks: f.chunks })),
+      skipped: om.skipped.map((x) => ({ path: x.path, why: x.why })) });
+    assert.equal(snap.poolContentHash(k.ctx, k.member.pk, om.namingKeyId, inOrder), r1.sealedHash, 'the hash is over the manifest\'s own fields, skippedNotListed included');
+    // W2: the unchanged answer counts every skip, unlisted ones included, and lists the same skips.
+    const r2 = await take(k, w, await primedWith(r1), { lastSealed: r1.sealedHash }, { fs: ghostFs(MAX_SKIPPED + 1) });
+    unchangedOver(r2, 1);
+    assert.equal(r2.skipped, r1.skipped, 'unchanged: skipped counts the unlisted skip');
+    assert.ok(isDeepStrictEqual(r2.skippedList, r1.skippedList), 'unchanged: the same skips listed');
+    assert.equal(r2.files, r1.files);
+    // W3: a run whose only change is one more unlisted skip is not unchanged: it seals, with another hash.
+    const fm3 = fakeManifest();
+    const r3 = await take(k, w, await primedWith(r1), { lastSealed: r1.sealedHash }, { fs: ghostFs(MAX_SKIPPED + 2), uploadManifest: fm3.fn });
+    completed(r3, 'one more unlisted skip');
+    assert.notEqual(r3.sealedHash, r1.sealedHash, 'the unlisted count is in the hash');
+    const om3 = opened(fm3);
+    assert.ok(isDeepStrictEqual(om3.skipped, om.skipped), 'premise: the listed skips are the same');
+    assert.equal(om3.skippedNotListed, 2);
+  } finally { w.done(); }
 });
