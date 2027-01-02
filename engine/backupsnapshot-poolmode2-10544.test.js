@@ -1341,7 +1341,7 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     assert.deepEqual(hooked, ['a/1.txt', 'a/2.txt'], 'premise: the first file was entered before the second threw');
     assert.equal(d.r.statEntriesDropped, true, 'premise: the entries were dropped');
     assert.equal(d.lg.names.length, 1);
-    assert.equal(d.lg.stats.length, 0);
+    assert.equal(d.lg.stats.length, 0, 'no stat written from a run whose entries were dropped');
     // A throwing setStat: ok, statsWritten false.
     const tt = await newTable();
     tt.setStat = () => { throw new Error('setStat'); };
