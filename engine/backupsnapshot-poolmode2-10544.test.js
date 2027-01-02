@@ -1093,6 +1093,15 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     assert.ok(op.memberProof, 'the pool manifest carries a memberProof');
     assert.deepEqual(op.memberProof, bf.memberProof(proofKey, k.ctx, crypto.createPublicKey(k.dev.privateKey)));
     assert.ok(bf.openManifestByProof(k.member.sk, k.ctx, sealedPk), 'a restore by proof opens it');
+    // c3b code round 1 W2: the same tree with the first run's hash answers unchanged, and its skip fields are the first
+    // run's (the listed file the scan skips counted and listed, the files counting the two stored).
+    reset();
+    const ru = await take(k, w, await newTable(), relay(b), { lastSealed: r.sealedHash }, { scanFile: storeTwo });
+    assert.equal(ru.pool.end, 'unchanged', `${ru.pool.end}: ${ru.pool.because} / ${ru.because}`);
+    assert.equal(r.skipped, 1, 'premise: the first run skipped one file');
+    assert.equal(ru.skipped, r.skipped, 'unchanged: skipped counts the skipped file');
+    assert.deepEqual(ru.skippedList, r.skippedList, 'unchanged: the same skipped file listed');
+    assert.equal(ru.files, r.files, 'unchanged: files counts the two stored files');
   } finally { w.done(); }
 }));
 
