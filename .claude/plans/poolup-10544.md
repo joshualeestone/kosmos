@@ -449,7 +449,9 @@ d. backuprun and backuptick: the switch, section 2. d comes after c3b (until c3b
    list under the real plan JSON budget; c3a's M2 names both trees and their figures), the higher of the two, in heap
    used plus external (M2 also reports each apart). c3a's M2 is expected to show (ii) over 1 GiB (the just-fits trees'
    manifest JSON alone is near the 153.6 MiB budget against a margin of about 42 MiB), so streaming the manifest build
-   (or a cut of the same size) is a named prerequisite of d's switch-on. Restore: kosmos#12129 ("Restore: never pick a pool manifest
+   (or a cut of the same size) is a named prerequisite of d's switch-on. M2's seams do not read memory while the
+   manifest PUT is in flight, so M2 does not establish (ii); d measures the phase peak while the PUT is in flight,
+   at the just-fits trees, before it relies on (ii) (poolseal-10544.md section 8, code round 4 W1). Restore: kosmos#12129 ("Restore: never pick a pool manifest
    whose pool list is incomplete") is CLOSED (2027-01-02): the relay already lists no part-recorded pool manifest for
    restore, so it does not block d (poolseal-10544.md, "Not in this slice"). Candidates for (i): drop
    rows after the walk reads them, stream the prediction.
