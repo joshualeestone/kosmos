@@ -7,7 +7,8 @@ folded 2027-01-02 (05:58 CST): section 12. Review round 3 folded 2027-01-02 (06:
 folded 2027-01-02 (06:23 CST): section 14. Review round 5 folded 2027-01-02 (06:31 CST): section 15. Review round 6
 folded 2027-01-02 (06:45 CST): section 16. Review round 7 folded 2027-01-02 (06:52 CST): section 17. Review round 8
 folded 2027-01-02 (07:05 CST): section 18. Review round 9 folded 2027-01-02 (07:10 CST): section 19. Review round
-10 folded 2027-01-02 (07:20 CST): section 20.
+10 folded 2027-01-02 (07:20 CST): section 20. Review round 11 folded 2027-01-02 (07:29 CST): section 21. Review round
+12 folded 2027-01-02 (07:37 CST): section 22.
 
 ## 0. The call in one paragraph
 
@@ -26,7 +27,7 @@ it is d4, and only d4 may open the gate.
 | slice | what | why apart |
 |---|---|---|
 | **d1** (this plan) | the pool run and its weekly fall-through in backuprun, section 2a to 2e, every ending's state write, compaction at a successful end, the answer the caller sees; pool mode reachable only through a test seam (memory gate closed) | the one coherent unit that can be tested end to end through backuprun with the real takeSnapshot |
-| d2 | the stat cache writes of WEEKLY runs with the switch on, with the table compaction after each weekly record, the weekly load's byte cap and the rest of the requirements listed under this table (D2R1 to D2R7) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
+| d2 | the stat cache writes of WEEKLY runs with the switch on, with the table compaction after each weekly record, the weekly load's byte cap and the rest of the requirements listed under this table (D2R1 to D2R8) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
 | d3 | the fill pass (parent 2f, :307-334): the second probe, the fill-done mark, the residual test, a fill budget from `allowance`; parseExtend gains `allowance` (backupupload.js:789-790 parses only `remaining`); storedMatches' excuse (engine.reachable.test.js:28) resolved | needs d2's weekly entries to ever start (parent :160-162), and a relay field no Mac code reads yet |
 | d4 | the memory gate (section 6 below): part (i) and part (ii) measured as the gate defines them, the work that brings both under 1 GiB, and the one-line change that opens the gate | the only slice allowed to turn pool mode on; its figures are its evidence |
 
@@ -40,8 +41,9 @@ this plan means this list). Each is a requirement on d2's plan:
   weekly load of it only repeats a load the next 2d replaces; the parent's weekly skip list, poolup :185-187, names
   missing, header mismatch and UNKNOWN, and d2 adds `rotationOwed` to it).
 - D2R4. THE BYTE CAP ON THE WEEKLY LOAD (review 9 W2): every weekly table load passes `maxBytes: POOL_TABLE_LOAD_MAX`,
-  d1's export (4.4), and on `toolarge` the weekly run skips its table step and writes nothing for it (a weekly run
-  never rotates, poolup :185-187; the next 2d's own capped load throws `toolarge` and owes the rotation, 4.4). d2's
+  d1's export (4.4), and on `toolarge` the weekly run skips its table step: it writes no table file and no stat
+  entries (its WEEKLY-TABLE mark is written and cleared as usual, poolup :183-185; review 12 N3) (a weekly run never
+  rotates, poolup :185-187; the next 2d's own capped load throws `toolarge` and owes the rotation, 4.4). d2's
   check: a wrapped loadTable on the weekly path logs `opts.maxBytes === POOL_TABLE_LOAD_MAX`, and a capped arm over a
   real file (`deps.poolTableLoadMax` one byte under it) skips the table step with the backup recorded and the table
   file's bytes unchanged; mutant: the weekly load made without the cap (both arms red).
@@ -56,22 +58,69 @@ this plan means this list). Each is a requirement on d2's plan:
   a table on a missing file (red: a file appears). PREMISE (review 11 N2), so the arm cannot pass on a weekly table
   step that never ran: a wrapped readHeader (through `deps.poolTable`, passing through) counts exactly one call for
   the table path in that weekly run, answered `{ exists: false }`; and a CONTROL arm on the same harness, with a
-  prepared table file (the header d2's step reads as MATCH), shows the wrapped loadTable called once with
+  prepared table file and the block's `tableKeyId` SEEDED to `namingKeyId(block.namingKey)` (review 12 N2: with the
+  gate closed only 2d's step 3 writes `tableKeyId`, so an unseeded block reads ADOPT, backuppooltable.js:234-236, not
+  MATCH), where the arm first asserts `reading()` answers MATCH, as S11's arms do, shows the wrapped loadTable called once with
   `opts.maxBytes === POOL_TABLE_LOAD_MAX` (D2R4's shape). If d2's step reads the file some other way than
   readHeader, d2 names that call and counts it instead.
-- D2R7. THE PARENT'S PERIOD-SKEW SKIP, NOT INHERITED BY A RUN THAT DOES NOT PROBE (review 11 N3). The parent (poolup
-  2c, :268-270) says a run whose probe period differs from periodOf(now()) sets no period mark and skips its cache
-  writes, so no WEEKLY-TABLE mark either. After D2 a weekly run does not probe, so it has no second period and cannot
-  see that skew. THE CALL FOR d2: a recorded departure, not a probe. A weekly run keys its WEEKLY-TABLE mark by the
-  clock's label (the same label 4.2 reads marks under, D2) and does not skip its cache writes on skew. Reason: the
-  rule protects the relay-side count and the week's pool run ("one skewed run never costs the week"); a weekly run's
-  cache writes are local and advisory, spend no request, and a mark under the clock's label is read back under the
-  same label by the next run, so no period can be charged or lost by it; and adding a probe to every weekly run is
-  the cost D2 rejected. A pool run still applies the parent's rule at 2c, which does probe. If d2 finds a reason to
-  probe on weekly runs, it follows the parent's rule in full instead and says so. d2's check: a weekly run with the
-  clock one second before its period's end writes and clears its WEEKLY-TABLE mark under the clock's label (the
-  wrapped state writes logged, read back through readStateAsync) and the fetch log holds no probe request; mutant:
-  the mark keyed by the next period's label (red: the read-back mark names another period).
+- D2R7. THE LABEL OF A WEEKLY RUN'S WEEKLY-TABLE MARK, AND THE SKEW SKIP FOR A RUN THAT DID NOT PROBE (review 11 N3;
+  rewritten in review 12 W1 and N1). The parent keys every per-period mark by "the period string from the probe's
+  answer, or for a run that could not probe, from its manifest key; never the Mac's clock" (poolup :61-62). A weekly
+  run did not probe, so its WEEKLY-TABLE mark (poolup :183-185, the `weeklyTable` field, backupstate.js:293) is keyed
+  by ITS MANIFEST KEY'S PERIOD, and d2 follows the parent here, with no departure. What that period is, from the code:
+  - A weekly run writes cache entries only when it COMPLETED (poolup :152), and its table step comes after the final
+    state write (poolup :180-183), which is in runBackup after backuprun.js:158.
+  - A completed weekly take's manifest key is in `ctx.period`: a manifest stored under any other period's key ends
+    `newPeriod` with `chargedPeriod` and `ok: false` (backupsnapshot.js:1809), never ok. A weekly UNCHANGED ending
+    stores no manifest; it matched the one sealed in the same period (`lastSealed` from `p.sealed` of that `label`'s
+    record, backuprun.js:270), so its manifest key's period is that `label` too.
+  - `ctx.period` is snapshotStep's `label` for the pass whose answer is the run's answer (backuprun.js:278): the
+    clock's label, read once at :206, on the first pass; the relay's `grantedPeriod` on a granted-week SECOND pass
+    (:313-314), whose manifest is stored under that period.
+  - So THE MARK'S PERIOD IS THAT PASS'S `label`. snapshotStep records it at its break (a run-level `ref.finalPeriod =
+    label`, set only when the answer is a completed one), and runBackup's table step reads it from `ref`, since
+    `label` is out of scope there. The same `label` keys the weekly-by-choice mark (4.7, D2), so the two marks agree.
+  - `chargedPeriod` NEVER names the mark: on a weekly answer it rides only on a failure (:1809), which writes no cache
+    entries; on a pool fall-through (:1716) 4.9 moves its count before the fallback, and the mark then follows the
+    fallback's own completing pass. periodOf(now()) read at the table step NEVER names it either: past a boundary it
+    can name a period whose manifest this run did not store.
+  - A LEFTOVER mark turns off weekly table writes "for the rest of its period" (poolup :183-184): the next weekly run
+    compares it with ITS OWN `ref.finalPeriod` at its table step, skips the step when they are equal, and otherwise
+    writes its own mark over it.
+  THE SKEW SKIP (poolup :268-270: a run whose probe period differs from periodOf(now()) "sets NO period mark and skips
+  its cache writes") needs a probe, so a weekly run that did not probe cannot apply it, and that part stays a recorded
+  departure. Reason: the rule protects the relay-side count and the week's pool run ("one skewed run never costs the
+  week"); a weekly run's cache writes are local and advisory and spend no request, and its mark is keyed by the
+  period its manifest was stored in, which the relay itself chose, so no period can be charged or lost by it; adding a
+  probe to every weekly run is the cost D2 rejected. A run that DID probe and found skew is D2R8's. If d2 finds a
+  reason to probe on weekly runs, it follows the parent's rule in full instead and says so. d2's check, through
+  runBackup with the wrapped state writes logged and the state read back through readStateAsync after the run:
+  - arm 1, the CLOCK CROSSES between the take and the table step: `deps.now` one second before the period's end
+    through the take, then stepped past the end before the final state write. The mark's write and its clear both
+    name the take's `label`, and no `weeklyTable` is left after the run.
+  - arm 2, a GRANTED-WEEK second pass that completes (the first take answers `newPeriod` with a `grantedPeriod` one
+    week ahead): the mark's write and clear name the `grantedPeriod`, not the clock's label.
+  - arm 3, a first-pass weekly answer carrying `chargedPeriod` the next week (:1809's shape, no `grantedPeriod`): no
+    `weeklyTable` write at all and no table call (a wrapped readHeader through `deps.poolTable` counts 0), the
+    answer's failure recorded as today.
+  - arm 4, a LEFTOVER `weeklyTable` under the run's own period: a wrapped readHeader counts 0 and the backup is
+    recorded; the same leftover under the PREVIOUS period: readHeader counts 1 and the mark is rewritten under this
+    run's period (the control that the arm can see a step that ran).
+  - Premise for every arm: the macRequest log holds no /extend and no pool-head request (the run did not probe).
+  - Mutants: the label re-read with periodOf(now()) at the table step (arm 1 red: the write names the next period and
+    the read-back mark is left set, or the clear misses it); the first pass's clock label carried instead of the
+    completing pass's (arm 2 red); the table step run on any answer, not only a completed one (arm 3 red).
+- D2R8. A RUN THAT PROBED AND FOUND SKEW SKIPS ITS WEEKLY CACHE WRITES (review 12 W2). d1's 2c (4.3) answers
+  `{ weekly: true, skewed: true }` when the probe admits with a period unlike the clock's label, and snapshotStep then
+  sets a run-level `ref.periodSkew = true` (d1, check S3's skew arm). The parent's rule reads in full "this run is
+  weekly-mode and sets NO period mark and skips its cache writes (so no WEEKLY-TABLE mark either)" (poolup
+  :268-270); d1 carries the first half and the flag, and d2 owns the second half: when `ref.periodSkew` is set, d2's
+  weekly cache step writes no stat entries, no WEEKLY-TABLE mark and makes no table call. d2's check, through runBackup
+  with `deps.pool: true, deps.poolRun: true`: the probe stubbed through `deps.poolProbe` to admit with a period one
+  week from the label, the weekly take completes; a wrapped readHeader (through `deps.poolTable`) counts 0 calls, the
+  logged state writes hold no `weeklyTable` and no stat entries, and the backup is recorded. CONTROL on the same
+  harness: the probe stubbed to a transient (weekly, no skew, no flag) counts one readHeader call in the weekly step,
+  so the arm can see a step that ran. Mutant: the flag ignored by d2's step (red: readHeader counts 1).
 - D2R6. Stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest
   COUNTER's undercount under replays (poolseal :302-305, section 12 W2).
 
@@ -154,7 +203,8 @@ backuprun (weakest premise D1).
   the test seam)".
 - `deps.poolRun` is a test seam in the same family as `deps.pool` (backuprun.js:43-44 lists backuprun's test deps);
   no production caller passes it (personalbackup.js:557 passes ensureMemberKey, pointerName, requireProof and planGb;
-  backuptick's startWorld passes none, backuptick.js:417-436).
+  backuptick's startWorld passes none, backuptick.js:417-436, and its hereMode passes only the input, :392; tools/companybackup-run-once-8529.js:30 passes only
+  `{ snapshotId }`, review 12 N4).
 
 ## 4. The pool run (d1), in the order it happens
 
@@ -198,8 +248,14 @@ Who calls what (review 1 N2): backuprun makes every STATE write, and the module 
 - `deps.poolProbe` and `deps.poolConsumeLeftover`, defaulting to the module's `probe` and `consumeLeftover`
   (review 2 W6, N6). backuprun reads them from `deps` at the call, never a module export destructured at require time,
   so S12 can make each throw from outside askSigned's own catch.
-- All four are documented in backuprun's deps list (backuprun.js:43-44), beside `pool`, `poolRun` and
-  `poolTableLoadMax` (4.4). No production caller passes any of the seven (review 4 N2; the seventh, review 8 W1).
+- `deps.poolRunFlags` (review 12 W2), a test-only OBSERVER: when it is a function, runBackup calls it once, just
+  after the final state write (backuprun.js:158, where d2's weekly cache step will sit, whether that write resolves or
+  rejects; the :156 return and a throw out of snapshotStep reach neither it nor d2's step), with
+  `{ periodSkew: ref.periodSkew === true, poolLeftOut: ref.poolLeftOut === true }`, and ignores what it returns or
+  throws. It writes nothing and changes no answer; S3's skew arm reads it.
+- All five are documented in backuprun's deps list (backuprun.js:43-44), beside `pool`, `poolRun` and
+  `poolTableLoadMax` (4.4). No production caller passes any of the eight (review 4 N2; the seventh, review 8 W1; the
+  eighth, review 12 W2).
 
 ### 4.1 Where it sits in snapshotStep
 
@@ -316,7 +372,11 @@ place to record the ending.
   - anything else (no status, `replayed` twice, any other refusal or a parse failure): weekly this run, no mark
     (P4: "the probe never stops a backup").
 - 2c's one probe-dependent rule (parent :268-271): the probe's `period` must EQUAL the clock's label, else the run is
-  weekly, writes NO period mark and no run mark.
+  weekly, writes NO period mark and no run mark. It answers `{ weekly: true, skewed: true }` (review 12 W2), and
+  snapshotStep sets a run-level `ref.periodSkew = true` on that answer, which no later pass of the run resets. d1
+  reads the flag nowhere: it carries it for d2, whose weekly cache step skips its stat entries and its WEEKLY-TABLE
+  mark when it is set (D2R8), the parent's second half of this rule ("and skips its cache writes (so no WEEKLY-TABLE
+  mark either)", poolup :268-270). Every other `{ weekly: true }` answer carries no `skewed`.
 
 ### 4.4 2d: the run mark, the rotation triggers, the readings, the load
 
@@ -887,7 +947,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   read_needs_escrowd, remaining absent, remaining with bytes null, remaining MALFORMED (an objects count of -1, and
   a bytes count that is a string; review 8 N3, D9): poolOffUntil = now + DAY, no run mark, one take
   WITHOUT pool. A transient (no status), replayed twice, another refusal: no poolOffUntil, no mark, one weekly take.
-  otherEpoch: no mark, one weekly take. A probe period unlike the label: no mark of any kind. CONTROL ROUTE (parent,
+  otherEpoch: no mark, one weekly take. A probe period unlike the label: no mark of any kind, and `deps.poolRunFlags` is called once with `periodSkew: true`
+  (review 12 W2); in S2's admitting run (the periods equal) and in the transient arm it is called once with
+  `periodSkew: false`, the control that the observer reads the flag and not a constant. CONTROL ROUTE (parent,
   review 1 N7): the tunnel's refusal text naming ANOTHER route (`does not sign POST "/v1/org/backup/grant"`) on the
   /extend answer is NOT pool-off (no poolOffUntil, one weekly take). The same control on the POOL-HEAD answer (the
   tunnel's text naming /extend, not the pool-head route, after an admitting /extend): not pool-off. A 404 CARRYING the
@@ -899,7 +961,9 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   stubbed answer was the one given (the macRequest log holds that route, once; twice for the "replayed twice" arm,
   since askSigned retries once on `replayed`, backupupload.js:1062; review 5 N3), and the stub take's log holds one call,
   without `pool`, which it answered. Mutants: a transient read as pool-off
-  (transient arm red); the period check dropped (skew arm red); the tunnel text matched without its route (both
+  (transient arm red); the period check dropped (skew arm red); `skewed` dropped from the skew answer, so
+  `ref.periodSkew` is never set (skew arm red: the observer reads false); the flag set on every `{ weekly: true }`
+  answer (transient arm red: the observer reads true); the tunnel text matched without its route (both
   control arms red); "with no backup_off code" dropped from the 404 rule (both backup_off arms red).
 - **S4 The probe spends nothing.** Over two runs: every probe name is unknown, is 64 hex, and the two differ; the bucket
   got no PUT and the coordinator no grant from the probe. Premise: both runs reached the probe (log). Mutant: a fixed
@@ -1350,8 +1414,10 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   marks by the probe's period, "or for a run that could not probe, from its manifest key; never the Mac's clock"
   (poolup :61-62). The weekly-by-choice mark (4.7) is written by a weekly run that does not probe, under `label`.
   Harmless: that mark is set only on an ok weekly answer, whose manifest was stored in `ctx.period`, which is `label`
-  (a manifest under another key ends `newPeriod` with `chargedPeriod`, not ok).
-- **D3. A pool run only in the first pass; the fallback's period is `grantedPeriod`, else the clock's at the
+  (a manifest under another key ends `newPeriod` with `chargedPeriod`, not ok). That `label` is the completing pass's, so on a
+  granted-week second pass it is the relay's `grantedPeriod`, and on a first pass it equals the manifest key's period
+  (backupsnapshot.js:1809): the departure is in the words, not the value. d2's WEEKLY-TABLE mark is keyed by the same
+  `label` and is not a second departure (D2R7, review 12 W1); the skew skip a weekly run cannot apply is (D2R7).- **D3. A pool run only in the first pass; the fallback's period is `grantedPeriod`, else the clock's at the
   fall-through** (revised in review 1, W4). The call: when a pool answer has `answer.pool.end === 'newPeriod'` and a
   string `answer.pool.grantedPeriod` (read under `pool`, never at the top level, review 4 W1), the fallback runs in
   that period; otherwise, for every fall-through, in `periodOf(now())` read at the fall-through. That
@@ -1949,3 +2015,55 @@ folded; none is rejected.
 - WEAKEST PREMISE OF THIS FOLD: W2's, that the distinct name count pins a table that grew as production's does. It is
   the premise that decides whether d4's part (i) figure is honest, and a count of names cannot see a seal shape that
   differs from production's.
+
+## 22. Round 12 calls
+
+Review round 12 (opus, blind, on df19c385ca): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 4 NIT. Each was read against the
+code before it was folded (backuprun.js:118, :156-165, :206, :270, :278, :297-314; backupsnapshot.js:850-851, :1716,
+:1809; backupstate.js:293; backuppooltable.js:229-238; backuptick.js:392 and :398-402;
+tools/companybackup-run-once-8529.js:30; poolup :61-62, :152, :180-185, :268-270). All six are true and folded.
+Section 21's N3 line records round 11's call as it was; D2R7 as rewritten here supersedes it.
+- W1 (D2R7's premise is false, and its label has two readings): true. A weekly run does see relay periods
+  (`chargedPeriod`, :297; `grantedPeriod`, :313-314), and in a granted-week pass "the clock's label" and the pass's
+  `label` differ. THE CALL: D2R7 keys the WEEKLY-TABLE mark by the parent's rule, the manifest key's period (poolup
+  :61-62), which for every run that writes cache entries (a completed one) is the completing pass's `label`:
+  backupsnapshot.js:1809 turns a manifest under any other key into a failure, so a completed manifest is always under
+  `ctx.period`, and an unchanged ending matched the one sealed in that `label`'s record. snapshotStep records it as
+  `ref.finalPeriod`; `chargedPeriod` never names the mark (it rides only on failures, or on a pool fall-through whose
+  count 4.9 moves first); periodOf(now()) at the step never names it. Four arms (clock crossing, granted week,
+  chargedPeriod, leftover with its control) and three mutants, each changing behaviour. The D2 departure note says the
+  mark is NOT a second departure. REJECTED: the reviewer's fix, the first pass's clock label carried to the step,
+  because on a granted-week second pass it names a period whose manifest the run did not store, which is the Mac's
+  clock keying a mark where the parent says never; and periodOf(now()) at the step, for the same reason past a
+  boundary. WEAKEST PREMISE: that a leftover mark is read back by a run that computes the same `label` for the same
+  week. A run whose clock is in week W but whose completing pass was granted in W+1 keys its mark W+1, and the next
+  run on a clock still in W compares against W and does not see it; that costs at most one more weekly table step
+  (one more possible hang) in W+1, never a backup or a request.
+- W2 (a probing run that found skew writes weekly cache entries after d2): true; 4.3 carried only the first half of
+  poolup :268-270. THE CALL: the reviewer's (a). 2c answers `{ weekly: true, skewed: true }`, snapshotStep sets
+  `ref.periodSkew`, and the new D2R8 has d2's weekly cache step skip its entries, its WEEKLY-TABLE mark and every
+  table call when it is set. d1's check is S3's skew arm, read through a new test-only observer
+  `deps.poolRunFlags` (called once after the final state write, where d2's step will sit), with two controls
+  (equal periods, a transient) and two mutants (the flag never set, the flag set on every weekly answer). d2's check
+  counts 0 readHeader calls under skew against a control of 1 on a transient, with the flag-ignored mutant. The
+  reviewer's control (equal periods counting 1) is not used: with equal periods the run goes on to 2d and is a pool
+  run, so its table calls are 2d's, not the weekly step's. REJECTED: (b), widening D2R7's departure, because the
+  flag costs one field on a path d1 already writes and keeps the parent's rule whole, where (b) would depart from a
+  rule the plan has no reason to drop. REJECTED too: putting the flag on runBackup's answer, which would put an
+  internal flag in front of the caller (section 5 owns what a person is shown). WEAKEST PREMISE: that an observer
+  seam is the right way for d1 to prove a flag nothing in d1 reads. The check proves the flag reaches the place d2
+  will read it, not that d2 reads it; D2R8's own check is what closes that, and it lands with d2.
+- N1 (D2R7's check cannot see the likely defect): true. Folded into D2R7's arm 1: the clock steps past the
+  boundary between the take and the table step, the write and the clear name the same label, no `weeklyTable` is left,
+  the mutant is the label re-read at the step, and the probe premise reads "the macRequest log".
+- N2 (D2R5's control reads ADOPT): true, backuppooltable.js:234-236. The control seeds `tableKeyId` and asserts MATCH
+  first.
+- N3 (D2R4's "writes nothing for it"): true. Now "no table file and no stat entries", with the WEEKLY-TABLE mark
+  written and cleared as usual.
+- N4 (the caller list misses one): true, and it missed two: tools/companybackup-run-once-8529.js:30 (the reviewer's)
+  and backuptick's hereMode at :392, which passes only the input. Both added. personalMode (:398-402) reaches
+  runBackup only through personalbackup.js, already listed.
+- WEAKEST PREMISE OF THIS FOLD: W1's, that "completed" is the only kind of weekly run that reaches the table step.
+  D2R1 says so (poolup :152, "EVERY completed run"), and the call rests on it: if d2 lets a failed run with
+  `chargedPeriod` write its entries, the mark's period would have to come from that key instead, and arm 3 would then
+  be the wrong arm.
