@@ -2201,3 +2201,29 @@ Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
 - N2 fixed: Order of work step 1 names POOL_LIST_ENDS, defined and exported beside calleeEnd and POOL_PASS_ENDS.
 - Per-arm counts sweep (owner's call), each derived from extendPass (backuppoolextend.js:177-259: an `unknown` name is demoted and the pass goes on, :209; a refused answer ends it, :187), the read order and poolfake (:91 logs before answering, :136-141). C6: main and (g) /manifest-pool 3, coordinator /extend 2 ((g) 4 deliveries); (a) 2 and 2 (was "at least one"); (b) and its demote sub-arms 3 in all (batch 2 twice) and 2; (c) 2 and 0, control 3 and 2; (d), (d'), (d''), (d''') 2, stub once, 0; (e) 2 and 2; (f) 3 and 2 (none for batch 2); (g') 2, 2 deliveries, 0 at the coordinator, control 2, 1 delivery, 0; (g2) 4, 8 deliveries, 4. C6b: stale run 3 and 2, no-stale run 2 and 0, abandon arm 2 and 2 (was "at least one"). C8b: the four list-outcome arms MANIFEST_POOL_ROUTE exactly once and no EXTEND_ROUTE after it, the clean control once per batch and none after the first; moved and access 2 and 1 (was "at least one"); budget 2 and 0, its 900 control 3 and 2.
 - Round 17 (opus): 0 B, 0 W, 0 C, 3 N. CONVERGED. N1: Reaching the phase asks for each arm's exact /extend and /manifest-pool counts. N2: D7's premise names every end at or after the overshooting pass. N3: C8b's list-outcome arms and control named C2's tree on a fresh table (n = 3, one batch).
+
+### M2, measured (c3a3, 2027-01-02 05:36 to 05:52 UTC)
+
+This Mac, node --expose-gc, one run each, every run in the heavy queue; harness in the session scratch folder, the
+500,000-file tree deleted after. Real takeSnapshot, an all-free walk over a table primed in memory, poolfake's
+coordinator with its call log emptied after every call, a local bucket that discards the PUT, the real fetch. ctx ids
+32/32/1/25 bytes (org, member, epoch, snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET.
+- Control (section 8): valid at j1's just-fits tree: the stringify string +108.7 MiB heapUsed, the Buffer +100.0 MiB
+  external.
+- Search: j1 just-fits 315,000 files (316,000 ends at the pre-walk expectation; JSON 126,000,227 bytes, 33.4 MiB under
+  the budget); j3 just-fits 169,000 files, 507,000 names (170,000 ends tooManyPieces in the walk; JSON 160,212,227
+  bytes, 0.8 MiB under). Upper bounds 500,000 and 333,333 end at the expectation; N = 1 completes; no pass above a fail.
+- Part (ii), second runs (every file predicted), heapUsed + external at the peak, upload-before-ask: j1 557.9 + 248.3
+  = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end 532.3). Part (ii) is
+  902.4 MiB, under 1 GiB; this is lower than section 8 expected, because at the real budget the walk stops at 315,000
+  or 169,000 files. Part (i) (500,000 x 3, c2c 1,601.8 MiB) is unchanged, so the gate still fails on (i).
+- Found: after putManifest returns, the REAL fetch (undici) still holds two sealed-size buffers (uploadManifest's copy
+  as request.body.source, and a copy in its body stream's queue; heap-snapshot retainer paths), through the list and
+  the table writes, after gc. So step 10's `sealedP = null` does not free that memory. For slice d.
+- maxRSS rose 1,366.8 (j1) and 2,197.6 MiB (j3) through the phase in first runs: the seal worker and allocator, outside
+  the gate figure.
+- Reached-where: (a) 500,000 x 1, (b) 333,333 x 3 and (c) 500,000 x 3 all end at the pre-walk expectation. Raised (past
+  the real budget, not for the gate): (a) and (b) seal 201,326,708 and 318,767,220 bytes and end at uploadManifest's
+  size check (peaks 1,008.3 and 1,276.3 MiB at after-post); (c) ends at section 2's pool-name guard after a walk-end of
+  1,344.0 MiB.
+- Full record (commands, every reading, free memory before and after): the c3a3 PR.
