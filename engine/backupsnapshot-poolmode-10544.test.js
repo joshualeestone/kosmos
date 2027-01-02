@@ -1245,6 +1245,14 @@ test('c3a C9 key arms: a key under another member ends weekly; a key under the n
     assert.equal(rn.chargedPeriod, next, 'chargedPeriod top-level (D5)');
     assert.equal(Object.hasOwn(rn.pool, 'chargedPeriod'), false);
     assert.equal(Object.hasOwn(rn, 'overAllowance'), false, 'overAllowance never top-level');
+    // A next-period key under ANOTHER member is not this snapshot's: weekly, no chargedPeriod (code round 2 N4).
+    const fo = fakeManifest({ key: `o1/m2/1/${next}/m-next` });
+    const ro = await take(k, w, await newTable(), {}, { uploadManifest: fo.fn });
+    assert.ok(fo.calls.length >= 1, `premise: reached the manifest phase (${ro.pool.end}: ${ro.pool.because})`);
+    assert.equal(ro.pool.end, 'weekly', `${ro.pool.end}: ${ro.pool.because}`);
+    assert.match(ro.pool.because, /not this snapshot's/);
+    assert.equal(Object.hasOwn(ro, 'chargedPeriod'), false, 'no chargedPeriod for another member\'s key');
+    assert.equal(Object.hasOwn(ro.pool, 'newPeriod'), false);
     // CONTROL: the default key (this member, this period) completes.
     const rc = await take(k, w, await newTable());
     reached(rc); assert.equal(rc.pool.end, 'complete', `${rc.pool.end}: ${rc.pool.because}`);
@@ -1389,5 +1397,12 @@ test('c3a C16 the guards: too many pool names and no bucket end weekly before th
     assert.ok(c.asks >= 1, `premise: reached the manifest phase (${c.r.pool.end}: ${c.r.pool.because})`);
     assert.equal(c.r.pool.end, 'complete', `${c.r.pool.end}: ${c.r.pool.because}`);
     assert.equal(c.sealed, true, 'CONTROL: the seal ran (the marker is written)');
+    assert.equal(Object.hasOwn(c.r, 'sealedInProcess'), false, 'sealed in the worker: no sealedInProcess');
+    // D9: a seal worker that cannot start seals in process, and the ok pool answer says so (code round 2 N7).
+    const fm = fakeManifest();
+    const ri = await take(k, w, await newTable(), {}, { uploadManifest: fm.fn, sealWorkerFile: path.join(os.tmpdir(), 'no-such-backupseal-worker-10544.js') });
+    assert.ok(fm.calls.length >= 1, `premise: reached the manifest phase (${ri.pool.end}: ${ri.pool.because})`);
+    assert.equal(ri.pool.end, 'complete', `${ri.pool.end}: ${ri.pool.because}`);
+    assert.equal(ri.sealedInProcess, 'worker-ended');
   } finally { w.done(); }
 });
