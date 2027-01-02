@@ -1197,3 +1197,177 @@ test('S21 CONTROLS: a held table and a held poolRegate are seen held', () => {
   out = s21('holdRegate');
   assert.equal(out.strong, true); assert.equal(out.held.poolRegate, true, 'a held closure derefs');
 });
+
+test('S7 compaction that fails, rejecting or throwing, costs nothing: ok, sealed, no mark, one take', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const b = await fake.bucket();
+  try {
+    for (const how of ['reject', 'throw']) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const w = realTree({ 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') });
+        try {
+          const p0 = snap.periodOf(Date.now());
+          const n = { c: 0 };
+          const x = await completePair(b, w, { compactInstead: () => { n.c += 1; if (how === 'throw') throw Object.assign(new Error('x'), { code: 'io' }); return Promise.reject(Object.assign(new Error('x'), { code: 'io' })); } });
+          if (snap.periodOf(Date.now()) !== p0) continue;
+          assert.equal(n.c, 1, `premise (${how}): the wrapper was called once`);
+          assert.ok(x.c.routes().includes(up.MANIFEST_POOL_ROUTE), 'premise: the run reached complete');
+          assert.equal(x.r.ok, true, `${how}: ${JSON.stringify(x.r)}`);
+          assert.equal(x.take.calls.length, 1, `${how}: no fallback`);
+          const st = await readBack(x.P);
+          assert.equal(slotOf(st, p0).sealed, x.take.calls[0].answer.sealedHash);
+          assert.equal(st.pool.runStarted, null);
+          assert.equal(reasonOf(st, p0), null);
+          break;
+        } finally { w.done(); }
+      }
+    }
+  } finally { await b.close(); }
+});
+
+/* TWO PERIODS: Date.now moved for the arm so the run, the snapshot, statClock and poolfake read one clock. */
+const bf = require('./backupformat');
+const br = require('./backuprestore');
+const { periodEndMs } = require('./backuppoolwalk');
+const DEV2 = crypto.generateKeyPairSync('ed25519');
+async function withClock(atMs, fn) {
+  const real = Date.now;
+  const off = atMs - real();
+  Date.now = () => real() + off;
+  try { return await fn(); } finally { Date.now = real; }
+}
+async function twoPeriods(b, tree, o = {}) {
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  const copts = Object.assign({ owner: `${P.org}/${P.member}`, epoch: 1 }, o.relay);
+  const c = fake.coordinator(b, copts);
+  const answers = [];
+  const macRequest = async (m, route, body) => { const a = await c.macRequest(m, route, body); answers.push([route, a]); return a; };
+  const gates = [];
+  const poolGateFor = (g0) => {
+    const g = ps.gateFor(g0);
+    return { poolGate: (view) => {
+      const a = g.poolGate(view);
+      gates.push({ predicted: view.predictions.filter((r) => r.predicted).length, allProved: view.predictions.filter((r) => r.allProved).length, extendNames: view.extendNames.length, go: a.go, worstCase: a.worstCase, weeklyCost: a.weeklyCost });
+      return a;
+    }, poolRegate: (...args) => {
+      const a = g.poolRegate(...args);
+      regates.push({ phase: args[0] && args[0].phase, worstCase: a && a.worstCase, go: a && a.go });
+      return a;
+    } };
+  };
+  const regates = [];
+  const readings = [];
+  const cs = compactSeam(o.skipCompact ? () => Promise.resolve() : null);
+  const poolTable = Object.assign(cs.mk(P), { reading: (blk, h) => { const r = pt.reading(blk, h); readings.push(r); return r; } }, o.poolTable ? o.poolTable(P) : {});
+  const start = periodEndMs(snap.periodOf(Date.now())) - WEEK_MS + 8 * DAY;
+  const runOne = async (atMs) => withClock(atMs, async () => {
+    const take = realTaker();
+    const mark = { seen: b.seen.length, calls: c.calls.length, answers: answers.length, gates: gates.length, readings: readings.length, regates: regates.length };
+    const r = await run.runBackup({ roots: tree.roots }, { now: () => Date.now(), deviceKey: () => ({ ok: true, privateKey: DEV2.privateKey }), ensureMemberKey: ensure(P), pool: true, poolRun: true,
+      macRequest, takeSnapshot: take, poolTable, poolGateFor });
+    return { r, take, label: snap.periodOf(Date.now()), seen: b.seen.slice(mark.seen), calls: c.calls.slice(mark.calls), answers: answers.slice(mark.answers), gates: gates.slice(mark.gates), readings: readings.slice(mark.readings), regates: regates.slice(mark.regates) };
+  });
+  const r1 = await runOne(start);
+  if (o.between) o.between(r1, copts);
+  const r2 = await runOne(start + WEEK_MS);
+  return { P, c, copts, r1, r2 };
+}
+const poolPuts = (seen) => seen.filter(([k, key]) => k === 'PUT' && key.includes('/pool/'));
+test('S7 two periods, same files: run 2 uploads no chunk, extends each once, stores under the new period, and restores', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const b = await fake.bucket();
+  const files = { 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') };
+  const w = realTree(files);
+  try {
+    const x = await twoPeriods(b, w);
+    assert.equal(x.r1.take.calls[0].answer.pool.end, 'complete', x.r1.take.calls[0].answer.pool.because);
+    const names = poolPuts(x.r1.seen).map(([, key]) => key.split('/').pop());
+    assert.ok(names.length >= 2, 'premise: run 1 stored chunks');
+    assert.notEqual(x.r1.label, x.r2.label, 'premise: a new label');
+    assert.equal(x.r2.r.ok, true, JSON.stringify(x.r2.r));
+    assert.equal(x.r2.take.calls[0].answer.pool.end, 'complete', x.r2.take.calls[0].answer.pool.because);
+    assert.deepEqual(x.r2.readings, ['MATCH'], 'premise: run 2 read MATCH');
+    assert.equal(x.r2.gates.length, 1);
+    assert.equal(x.r2.gates[0].predicted, 2, 'premise: both files predicted');
+    assert.equal(x.r2.gates[0].allProved, 2, 'premise: both all-proved');
+    assert.equal(x.r2.gates[0].extendNames, names.length, 'premise: the pass sends every name');
+    assert.equal(poolPuts(x.r2.seen).length, 0, 'no chunk PUT in run 2');
+    const extended = x.r2.calls.filter(([r]) => r === up.EXTEND_ROUTE).slice(1).flatMap(([, body]) => body.names);
+    for (const n of names) {
+      assert.equal(extended.filter((e) => e === n).length, 1, `${n} extended once`);
+      assert.equal(x.r2.seen.filter(([k, key]) => k === 'RETENTION' && key.endsWith('/pool/' + n)).length, 1, `${n} one RETENTION`);
+    }
+    const mput = x.r2.seen.filter(([k, key]) => k === 'PUT' && /\/manifest-\d+$/.test(key));
+    assert.equal(mput.length, 1);
+    const mkey = mput[0][1];
+    assert.equal(mkey.split('/')[3], x.r2.label, 'stored under the new period');
+    const listAnswers = x.r2.answers.filter(([r]) => r === up.MANIFEST_POOL_ROUTE).map(([, a]) => a);
+    assert.ok(listAnswers.length >= 1 && listAnswers.every((a) => a.ok), 'the list calls answered ok');
+    const last = listAnswers[listAnswers.length - 1].data;
+    assert.ok(Number.isSafeInteger(last.pool_count) && last.pool_count > 0, 'premise: a declared pool_count');
+    assert.equal(last.recorded, last.pool_count, 'the list recorded');
+    const st = await readBack(x.P);
+    assert.equal(slotOf(st, x.r2.label).sealed, x.r2.take.calls[0].answer.sealedHash);
+    // RESTORE, byte for byte
+    const ctx = x.r2.take.calls[0].input.ctx;
+    const mbytes = b.stored.get(mkey);
+    const opened = bf.openManifest(MEMBER.sk, DEV2.publicKey, ctx, mbytes);
+    assert.ok(opened, 'the manifest opens');
+    const committed = new Map();
+    const sink = { begin(p) { const parts = []; return { write(bb) { parts.push(Buffer.from(bb)); }, commit() { committed.set(p, Buffer.concat(parts)); }, abort() {} }; } };
+    const rr = await br.restoreSnapshot({ memberSk: MEMBER.sk, devicePubAtSnapshot: DEV2.publicKey, ctx, manifestObject: mbytes, fetchChunk: (n) => b.stored.get(opened.objects[n]) || null, sink, maxTotalBytes: 2 ** 40 });
+    assert.equal(rr.failed.length, 0, JSON.stringify(rr.failed));
+    for (const [rel, bytes] of Object.entries(files)) assert.ok(committed.get('kosmos/' + rel) && committed.get('kosmos/' + rel).equals(bytes), rel);
+  } finally { w.done(); await b.close(); }
+});
+
+test('S7 all unknown at the pass: the gate admits at G, the PASS re-gate refuses (budget), the walk never runs, the weekly run fits', async () => {
+  require('./secretmask').setKnownSecrets(SECRETS);
+  const files = { 'a/A.txt': textOf(40, 'A'), 'a/B.txt': textOf(30, 'B') };
+  // The stub weekly ok for the fallback (S15's wrapper): realTaker answers a take without pool with WEEKLY_OK.
+  const add = (a, c) => ({ objects: a.objects + c.objects, bytes: a.bytes + c.bytes });
+  let G;
+  {
+    const b = await fake.bucket(); const w = realTree(files);
+    try {
+      const ctl = await twoPeriods(b, w);
+      assert.equal(ctl.r2.take.calls[0].answer.pool.end, 'complete', 'premise: the control pair completes');
+      G = add(ctl.r2.gates[0].worstCase, ctl.r2.gates[0].weeklyCost);
+    } finally { w.done(); await b.close(); }
+  }
+  const b = await fake.bucket(); const w = realTree(files);
+  try {
+    const x = await twoPeriods(b, w, { between: (r1, copts) => {
+      copts.extendForget = poolPuts(r1.seen).map(([, key]) => key.split('/').pop());
+      copts.extendRemaining = Object.assign({}, G);
+    } });
+    const r2 = x.r2;
+    assert.equal(r2.gates.length, 1); assert.equal(r2.gates[0].go, true, 'the gate admits at exactly G');
+    assert.deepEqual(add(r2.gates[0].worstCase, r2.gates[0].weeklyCost), G, 'premise: the same G as the control');
+    assert.ok(r2.gates[0].weeklyCost.objects > 0 && r2.gates[0].weeklyCost.bytes > 0, 'premise: weeklyCost non-zero in both units');
+    assert.ok(r2.gates[0].extendNames <= 500, 'premise: one pass request');
+    assert.equal(r2.regates.length, 1, 'premise: one re-gate call');
+    assert.equal(r2.regates[0].phase, 'pass', 'premise: the pass\'s');
+    assert.ok(r2.regates[0].worstCase.bytes > r2.gates[0].worstCase.bytes, 'premise: the re-gate raised worstCase bytes');
+    const pa = r2.take.calls[0].answer.pool;
+    assert.equal(pa.end, 'budget'); assert.equal(pa.reason, 'failure');
+    assert.equal(pa.because, 'the relay has too little left for what this run may still spend and a weekly backup', 'POOL_ROOM_WHY');
+    assert.equal(r2.calls.filter(([r]) => r === up.POOL_HEAD_ROUTE).length, 1, 'one pool-head (the probe\'s)');
+    const ext = r2.calls.filter(([r]) => r === up.EXTEND_ROUTE);
+    assert.equal(ext.length, 2, 'the probe\'s and the pass\'s /extend');
+    const passAns = r2.answers.filter(([r]) => r === up.EXTEND_ROUTE).map(([, a]) => a)[1];
+    assert.equal(passAns.data.extensions.length, 0, 'premise: the pass answered no extension');
+    assert.equal(passAns.data.unknown.length, ext[1][1].names.length, 'premise: every name unknown');
+    const st = await readBack(x.P);
+    assert.equal(st.pool.accessFaultSince, null);
+    assert.equal(r2.seen.filter(([k]) => k === 'PUT').length, 0, 'no PUT in run 2');
+    assert.equal(r2.take.calls.length, 2); assert.equal(r2.take.calls[1].pool, false);
+    assert.equal(r2.r.ok, true, 'the stub ok is the tick\'s answer');
+    assert.equal(reasonOf(st, r2.label), 'failure');
+    // AND THE WEEKLY RUN FITS
+    const R = passAns.data.remaining, C = r2.take.calls[0].answer.pool.charge;
+    assert.deepEqual(C, { objects: ext[1][1].names.length, bytes: 0 }, 'the charge is the pass\'s');
+    for (const u of ['objects', 'bytes']) assert.ok(R[u] - (C[u] - C[u]) >= r2.gates[0].weeklyCost[u], `R covers weeklyCost in ${u}`);
+  } finally { w.done(); await b.close(); }
+});
