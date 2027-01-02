@@ -95,8 +95,8 @@ c3a1 unit arm added beside it, and the split has cost a second review of that mo
   - Files: engine/backupsnapshot.js (the after-stringify, after-post and after-manifest-names sites, and memoryAt
     passed in sealOffThread's opts), engine/backupupload.js (the upload-before-ask site inside uploadManifest),
     engine/backuppoollist.js (the after-batches site, memoryAt read from sendPoolList's deps);
-    engine/backupsnapshot-poolmode2-10544.test.js (M2a, M2b); M2's harness in the session scratch folder.
-  - Checks: M2a, M2b (section 8), and M2's recorded figures.
+    engine/backupsnapshot-poolmode2-10544.test.js (M2a, M2b, M2c); M2's harness in the session scratch folder.
+  - Checks: M2a, M2b, M2c (section 8), and M2's recorded figures.
   - It gates nothing in c3a: c3a1 and c3a2 merge without it. Its result feeds slice d's memory gate (section 8).
 
 ## What finished looks like (c3a)
@@ -679,14 +679,22 @@ carried naming key and reads each chunk at its pool key.
     (inside uploadManifest, after its copy and its key sets and before its first await, the grant request at :1256),
     `after-batches` (sendPoolList, right after poolBatchesOf returns) and `after-manifest-names` (right after
     setManifestNames). In PRODUCTION it is a no-op: `deps.memoryAt` defaults to undefined and each site is
-    `if (typeof deps.memoryAt === 'function') deps.memoryAt(point)`, so no production caller passes it, nothing is
+    `if (typeof deps.memoryAt === 'function') { try { deps.memoryAt(point); } catch { } }` (a throw from the hook is
+    ignored, code round 1 C1), so no production caller passes it, nothing is
     read and nothing is allocated. The sites live in three files (review round 5 N2): backupsnapshot.js
     (after-stringify and after-post inside sealOffThread, after-manifest-names), backupupload.js (upload-before-ask
-    inside uploadManifest) and backuppoollist.js (after-batches inside sendPoolList). Two engine tests (c3a3), both
+    inside uploadManifest) and backuppoollist.js (after-batches inside sendPoolList). Three engine tests (c3a3), all
     in backupsnapshot-poolmode2-10544.test.js because the
     `upload-before-ask` site is inside the REAL uploadManifest, which only that file runs (the unit file stands in for
     uploadManifest whole): M2a, a complete run WITH a recording memoryAt records exactly the five point names in the
-    order above, so removing or moving a site goes red (review round 3 N5); and M2b, the same tree run with memoryAt
+    order above, so removing a site or moving it across another goes red (review round 3 N5), and its hook checks the
+    state each position implies (no manifest grant asked and uploadManifest's copy taken at upload-before-ask, no
+    /manifest-pool call at after-batches, the names in the table and no stat entry yet at after-manifest-names);
+    M2c, reading the three files' source, pins each site to its neighbours (after-stringify straight after the
+    stringify, after-post straight after `json = null;` and the post, upload-before-ask after the owners Set and
+    straight before the grant loop, after-batches straight after poolBatchesOf, after-manifest-names straight after
+    setManifestNames), because the key sets, the batches and sealOffThread's string are locals no runtime state in
+    the test can see (code round 2 W1, W2, W3), so moving a site, even one line, goes red; and M2b, the same tree run with memoryAt
     undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
     `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
     manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,
@@ -1710,7 +1718,7 @@ C7 and C15 test a module with no phase, and C1 a pure function; the rule does no
     exactly what prime wrote, as today. (Reasoned, not measured: a stat entry depends not on the table the run read but on the tree,
     the tag and the scan key, so the entries are the same; a caller that passes `deps` to prime is read for whether
     those deps need `t`.)
-- M2 (c3a3; section 8), recorded, not a test, with its engine tests M2a and M2b.
+- M2 (c3a3; section 8), recorded, not a test, with its engine tests M2a, M2b and M2c.
 
 ## Order of work (c3a), by PR (section "PRs")
 PR c3a1:
@@ -1735,7 +1743,7 @@ PR c3a2 (on main after c3a1):
 6. Reachability and sourcehash (section 10, c3a2 lines); yarn test:pre-pr; review loop; merge.
 PR c3a3 (on main after c3a2; gates nothing in c3a):
 7. The tests-only `deps.memoryAt` sites in backupsnapshot.js, backupupload.js (inside uploadManifest) and
-   backuppoollist.js (section 8, each a no-op when undefined); M2a and M2b.
+   backuppoollist.js (section 8, each a no-op when undefined); M2a, M2b and M2c.
 8. M2 (section 8), its figures into this plan's review log (the parent's gate line is already rewritten in this
    plan's commit); yarn test:pre-pr; review loop; merge. Its figures feed slice d's memory gate.
 
@@ -1955,7 +1963,7 @@ Round 5 (opus): 0 B, 5 W, 1 C, 6 N
   Two checks were split so that c3a1's stay self-contained: C6 keeps its sendPoolList arms and C6b (c3a2) takes the
   run's view (N6); C8 keeps the listEnd rows through sendPoolList and C8b (c3a2) takes fallThrough, the fixed sentence,
   pending cleared and no table writes, which only takeSnapshot can show. c3a1's unit tests answer /manifest-pool with
-  a test-local fake, since poolfake's manifest routes are c3a2's. The memoryAt tests are named M2a and M2b (c3a3).
+  a test-local fake, since poolfake's manifest routes are c3a2's. The memoryAt tests are named M2a and M2b (c3a3; M2c was added in its code round 1).
 - C1 fixed: weakest premises added for the forced pass's read order (section 6), sendPoolList in its own module with
   `fig` passed in (section 5) and setPending's slice copy (section 5, with its callers measured at 236b4ab93a).
 - N1 fixed: M-d is red on (d) because the list ends `abandon` with 900 demotions (the stub sends no /extend, so the
@@ -2204,8 +2212,10 @@ Round 16 (sonnet): 0 B, 1 W, 0 C, 2 N
 
 ### M2, measured (c3a3, 2027-01-02 05:36 to 05:52 UTC)
 
-This Mac, at abc03d4efd (c3a1 and c3a2 below it, the five memoryAt seams in), node v26.8.1 --expose-gc, one run each,
-every run in the heavy queue; harness in the session scratch folder, the 500,000-file tree deleted after. Real
+This Mac, at abc03d4efd (c3a1 and c3a2 below it, the five memoryAt seams in), node v26.8.1 --expose-gc, one run each;
+every search, second, control and raised run in the heavy queue (five turns, the record's Commands); the 20,000-file
+undici diagnosis (the fetch stand-in and heap-snapshot runs, 23:38:20 to 23:38:57 CST, between the j1 and j3 turns)
+ran outside it; harness in the session scratch folder, the 500,000-file tree deleted after. Real
 takeSnapshot, an all-free walk over a table primed in memory, poolfake's coordinator with its call log emptied after
 every call, a local bucket that discards the PUT, the real fetch. ctx ids 32/32/1/25 bytes (org, member, epoch,
 snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 60-byte files, paths of 17 bytes
@@ -2215,17 +2225,20 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
 - Search: section 8's endpoints first (the upper bound, then N = 1), then the first two probes inside the interval
   seeded from the charges rather than at the midpoint (decisions D4; bisection would have gone on had they missed),
   4 probes a shape, the largest pass and the smallest fail 1,000 files apart, no pass above a fail (the monotonic
-  assumption held over every probe; it is not proved). j1 just-fits 315,000 files: 316,000 ends at the PRE-WALK EXPECTATION, not the JSON budget (JSON
-  126,000,227 bytes, 33.4 MiB of JSON headroom left; the expectation charges 511 bytes a file here, the 17-byte path
-  twice among them, so this stop depends on path length). j3 just-fits 169,000 files, 507,000 names: 170,000 ends
-  tooManyPieces in the walk (JSON 160,212,227 bytes, 0.8 MiB under); the thirds chunker makes the expectation
+  assumption held over every probe; it is not proved). j1 just-fits 315,000 files (JSON 126,000,227 bytes, 33.4 MiB under the budget); 316,000 ends at the PRE-WALK
+  EXPECTATION, not the JSON budget (the expectation charges 511 bytes a file here, the 17-byte path twice among them,
+  so this stop depends on path length), and builds no JSON. j3 just-fits 169,000 files, 507,000 names (JSON
+  160,212,227 bytes, 0.8 MiB under the budget); 170,000 ends tooManyPieces in the walk, and builds no JSON; the thirds
+  chunker makes the expectation
   under-count j3's names, and the walk fires first. So both trees are just-fits for THIS tree shape. Upper bounds
   500,000 and 333,333 end at the expectation; N = 1 completes.
 - Part (ii), second runs (every file predicted), heapUsed + external at the seams, peak at upload-before-ask: j1
   557.9 + 248.3 = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end
   532.3). Part (ii) is 902.4 MiB at the seams, under 1 GiB; this is lower than section 8 expected, because at the real
-  budget and for this tree shape the walk stops at 315,000 or 169,000 files. Part (i) (500,000 x 3; c2c 1,601.8 MiB
-  there, 1,085.2 at the gate, both over 1 GiB) is unchanged, so the gate still fails on (i).
+  budget and for this tree shape the walk stops at 315,000 or 169,000 files. M2 did not re-measure part (i)'s figure; it
+  stands at c2c's (500,000 x 3: 1,601.8 MiB, 1,085.2 at the gate, both over 1 GiB, on an earlier tree), so the gate
+  still fails on (i). M2's own raised (c) walk-end at 500,000 x 3 is 1,344.0 MiB, a first run with no predictions, not
+  the same figure.
 - maxRSS (section 8's rule): a positive delta shows a peak between seams that the gate figure does not count; a delta
   of 0 shows nothing. First runs: +1,366.8 (j1), +2,197.6 MiB (j3). Second runs, the gate arm: 0 (j1, blind: the first
   run in the same process set the mark) and +471.1 (j3). The cause is reasoned, not measured (no instrument in the
