@@ -1478,19 +1478,23 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    comment, not deferred, not the call text in a string), with the exact neighbours section 8 names: after-stringify
    straight after the stringify, after-post straight after `json = null;` which is straight after the postMessage,
    upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches straight
-   after poolBatchesOf, after-manifest-names straight after setManifestNames. So a removal, a move (even one line) or
-   a deferral of a site goes red, and M2a's "once each" reds a second call placed anywhere else; so does a reformat of
-   a site or a neighbour code line (the safe direction), but not a comment edit (code round 4 N2): a `//` line, a
-   starred line, and every line of a block comment that starts its line are skipped (code round 5 N1; a block opened
-   after code on the same line is not tracked, so its later lines count as code, the safe direction). Because every
-   site is pinned to the code line straight above it, a line put straight above a site, an unbraced `if` among them,
-   goes red (code round 4 N3). The hand-overs are pinned too (code round 5 W3): in each of the three files the only
-   code lines naming memoryAt are the sites and, in backupsnapshot.js, the two canonical hand-over lines (sealOffThread's
-   opts and sendPoolList's deps), so a wrapper there, or a memoryAt key added to dPool (uploadManifest inherits the
-   hook from deps), goes red, a harmless plain wrapper included (the safe direction). Not seen by any check (code
-   round 3 W2): code added further up that leaves the pinned neighbours in place (an await, a release, anything that
-   changes what is held at the reading), and a wrapper that never writes the name memoryAt (a Proxy over deps, a
-   computed key); those are review questions.
+   after poolBatchesOf, after-manifest-names straight after setManifestNames. Each neighbour is pinned as its whole
+   code line (code round 6 W2), so a removal, a move (even one line), a deferral, code put beside a pinned line or
+   appended to one goes red, and M2a's "once each" reds a second call placed anywhere else; so does a reformat of a
+   site or a neighbour (the safe direction), but not a comment edit or a blank line (code round 4 N2, round 6 W1, N5):
+   comments are taken out of each line first, and code after a block comment's close is code. Because every site is pinned to the code
+   line straight above it, a line put straight above a site, an unbraced `if` among them, goes red (code round 4 N3).
+   The hand-overs are pinned too (code round 5 W3): in each of the three files the only code lines naming memoryAt are
+   the sites and, in backupsnapshot.js, the two canonical hand-over lines (sealOffThread's opts and sendPoolList's
+   deps), so a wrapper there, or a memoryAt key added to dPool (uploadManifest inherits the hook from deps), goes red,
+   a harmless plain wrapper included (the safe direction).
+   M2c is a tripwire against ACCIDENTAL edits (a move, a reformat that changes meaning, a wrapper added without knowing
+   the seams), not a guard against deliberate evasion, which a regex over source cannot be (decision D13 in the c3a3
+   decisions notes); the real guarantee is section 8's site list and M2a's runtime checks. Known shapes it does not see
+   (code round 3 W2), which the list covers as accidental shapes, not every deliberate one: code added further up that
+   leaves the pinned neighbours in place (an await, a release, anything that changes what is held at the reading), a
+   wrapper that never writes the name memoryAt (a Proxy over deps, a computed key), and a string holding ` //` or `/*`
+   on a pinned line; those are review questions.
    M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
    the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
    out. */
@@ -1558,48 +1562,57 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
   } finally { w.done(); }
 }));
 test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, between the neighbours section 8 names', () => {
-  const files = new Map(), skips = new Map();
-  // Code round 4 N2: a comment line is not code, so it is skipped when counting a site or an anchor and when walking to
-  // the neighbours, and the catch comment's words are not pinned: a harmless comment edit does not red. An end-of-line
-  // comment after code is still part of that code line. Code round 5 N1: a comment line is one starting // or *, or
-  // any line of a /* */ block that starts its line (these files write unstarred continuation lines). A block opened
-  // after code on the same line is not tracked, so its later lines count as code (a false red, never a false green).
-  const commentMask = (lines) => {
+  const files = new Map(), codes = new Map();
+  // Code round 4 N2, round 6 W1 and N5: comments are not code. Each trimmed line's code is what is left once its
+  // comments are taken out (a /* */ block, one that spans lines included, and a // to the line's end that starts it or
+  // follows a space). A line with no code left (blank, or wholly comment) is skipped when walking to the neighbours, and
+  // the scans for a site, an anchor and the name memoryAt read the code only, so a comment edit or a blank line does not
+  // red, and code after a `*/` is code. A tripwire against accidental edits (decision D13 in the c3a3 decisions notes):
+  // a string holding ` //` or `/*` would fool it, and no such string is in the three files.
+  const codeOf = (lines) => {
     let inBlock = false;
     return lines.map((l) => {
-      if (inBlock) { if (l.includes('*/')) inBlock = false; return true; }
-      if (l.startsWith('//') || l.startsWith('*')) return true;
-      if (l.startsWith('/*')) { inBlock = !l.includes('*/', 2); return true; }
-      return false;
+      let s = l, out = '';
+      while (s.length) {
+        if (inBlock) { const e = s.indexOf('*/'); if (e < 0) break; inBlock = false; s = s.slice(e + 2); continue; }
+        const b = s.indexOf('/*'), c = s.search(/(^|\s)\/\//);
+        if (c >= 0 && (b < 0 || c < b)) { out += s.slice(0, c); break; }
+        if (b < 0) { out += s; break; }
+        out += s.slice(0, b) + ' '; s = s.slice(b + 2); inBlock = true;
+      }
+      return out.trim();
     });
   };
   const linesOf = (f) => {
     if (!files.has(f)) {
       const lines = fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n').map((l) => l.trim());
-      files.set(f, lines); skips.set(lines, commentMask(lines));
+      files.set(f, lines); codes.set(lines, codeOf(lines));
     }
     return files.get(f);
   };
-  const isComment = (lines, i) => skips.get(lines)[i];
+  const codeAt = (lines, i) => codes.get(lines)[i];
   const codeAround = (lines, at, step, n) => {
     const out = [];
-    for (let i = at + step; i >= 0 && i < lines.length && out.length < n; i += step) if (!isComment(lines, i)) out.push(lines[i]);
+    for (let i = at + step; i >= 0 && i < lines.length && out.length < n; i += step) if (codeAt(lines, i) !== '') out.push(codeAt(lines, i));
     while (out.length < n) out.push('');
     return out;
   };
   const once = (f, lines, text) => {
-    const idx = lines.flatMap((l, i) => (!isComment(lines, i) && l.includes(text) ? [i] : []));
-    assert.equal(idx.length, 1, `${f}: exactly one line with "${text}"`);
+    const idx = lines.flatMap((l, i) => (codeAt(lines, i).includes(text) ? [i] : []));
+    assert.equal(idx.length, 1, `${f}: exactly one code line with "${text}"`);
     return idx[0];
   };
-  // above / below: the trimmed code lines straight above (nearest first) and straight below must start so; after: a
-  // line that must occur once, somewhere above the site.
+  // Code round 6 W2: each neighbour pin is the whole code line (trimmed, a trailing // comment left out), so code
+  // appended to a pinned line goes red as code put beside it does.
+  const pinned = (what, where, got, want) => assert.equal(got, want, `${what}: the code line ${where} is exactly "${want}" (found "${got}")`);
+  // above / below: the code lines straight above (nearest first) and straight below; after: a line that must occur
+  // once, somewhere above the site.
   const sites = [
-    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-stringify', above: ['try { json = JSON.stringify(manifest, sealable); }'] },
-    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-post', above: ['json = null;', 'w.postMessage('] },
+    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-stringify', above: ["try { json = JSON.stringify(manifest, sealable); } catch { here('not-sent'); return; }"] },
+    { f: 'backupsnapshot.js', recv: 'opts', point: 'after-post', above: ['json = null;', 'w.postMessage({ memberPk: new Uint8Array(memberPk), deviceKey, ctx, json });'] },
     // Code round 4 N3: upload-before-ask is pinned above as well (the snapshot id check, nearest first), so a line put
     // straight above it, an unbraced `if` among them, goes red.
-    { f: 'backupupload.js', recv: 'deps', point: 'upload-before-ask', above: ['}', "return { ok: false, grantSpent: false, because: 'the snapshot id is not", 'if (snapshot !== undefined'], below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
+    { f: 'backupupload.js', recv: 'deps', point: 'upload-before-ask', above: ['}', "return { ok: false, grantSpent: false, because: 'the snapshot id is not a manifest context id' };", "if (snapshot !== undefined && (typeof snapshot !== 'string' || !SNAPSHOT_ID_RE.test(snapshot))) {"], below: ['for (let grants = 0; grants <= MAX_REGRANTS; grants++) {'], after: 'const owners = new Set(' },
     { f: 'backuppoollist.js', recv: 'deps', point: 'after-batches', above: ['const batches = up.poolBatchesOf(names);'] },
     { f: 'backupsnapshot.js', recv: 'deps', point: 'after-manifest-names', above: ['table.setManifestNames(poolList);'] },
   ];
@@ -1614,39 +1627,34 @@ test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, betw
     const canon = new RegExp(`^if \\(typeof ${s.recv}\\.memoryAt === 'function'\\) \\{ try \\{ ${s.recv}\\.memoryAt\\('${s.point}'\\); \\} catch \\{ /\\* [^*]* \\*/ \\} \\}( +// .*)?$`);
     assert.ok(canon.test(lines[at]), `${what}: the canonical synchronous call line ("${lines[at]}")`);
     const up1 = codeAround(lines, at, -1, (s.above || []).length), down1 = codeAround(lines, at, 1, (s.below || []).length);
-    (s.above || []).forEach((a, k) => {
-      assert.ok(up1[k].startsWith(a), `${what}: code line ${k + 1} above starts "${a}" (found "${up1[k]}")`);
-    });
-    (s.below || []).forEach((a, k) => {
-      assert.ok(down1[k].startsWith(a), `${what}: code line ${k + 1} below starts "${a}" (found "${down1[k]}")`);
-    });
+    (s.above || []).forEach((a, k) => pinned(what, `${k + 1} above`, up1[k], a));
+    (s.below || []).forEach((a, k) => pinned(what, `${k + 1} below`, down1[k], a));
     if (s.after) assert.ok(once(s.f, lines, s.after) < at, `${what}: after "${s.after}"`);
     s.at = at;
   }
   // Code round 5 W3: the hand-overs, pinned as the sites are. M2a's stack check sees a wrapper that defers the hook, not
   // a synchronous one that does work first (a second manifest string, a copy of poolList), so each hand-over line is its
-  // canonical text, with the code lines above it that make it sealOffThread's opts. uploadManifest's hand-over is dPool,
-  // built from deps whole, so the hook is inherited; then in each of the three files the only code lines naming
+  // whole canonical code, with the code lines above it that make it sealOffThread's opts. uploadManifest's hand-over is
+  // dPool, built from deps whole, so the hook is inherited; then in each of the three files the only code lines naming
   // memoryAt are the sites and these two lines, so a memoryAt key added to dPool, or a wrapper anywhere in the three
   // files that names the hook, goes red (a harmless plain wrapper too: the safe direction).
   const snap = linesOf('backupsnapshot.js');
   const handovers = [
-    { what: "sealOffThread's opts", line: "typeof deps.memoryAt === 'function' ? { memoryAt: deps.memoryAt } : {}));", rest: /^( +\/\/ .*)?$/, above: ['deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {},', 'let sealedP = await sealOffThread('] },
-    { what: "sendPoolList's deps", line: 'const lr = await sendList({ macRequest: deps.macRequest, fetch: deps.fetch, now, poolExtendPass: deps.poolExtendPass, memoryAt: deps.memoryAt }, table, ', rest: /^\{ manifestKey, names: poolList \},$/ },
+    { what: "sealOffThread's opts", line: "typeof deps.memoryAt === 'function' ? { memoryAt: deps.memoryAt } : {}));", above: ['deps.sealWorkerFile ? { workerFile: deps.sealWorkerFile } : {},', "let sealedP = await sealOffThread(memberPk, deviceKey, ctx, pm, Object.assign({ report: (how, why) => { poolSealedHere = how === 'here' ? why : null; } },"] },
+    { what: "sendPoolList's deps", line: 'const lr = await sendList({ macRequest: deps.macRequest, fetch: deps.fetch, now, poolExtendPass: deps.poolExtendPass, memoryAt: deps.memoryAt }, table, { manifestKey, names: poolList },' },
   ];
   const handoverAt = handovers.map((h) => {
     const at = once('backupsnapshot.js', snap, h.line);
-    assert.ok(snap[at].startsWith(h.line) && h.rest.test(snap[at].slice(h.line.length)),
-      `backupsnapshot.js: the ${h.what} hand-over line is its canonical text ("${snap[at]}")`);
+    pinned(`backupsnapshot.js: the ${h.what} hand-over`, 'itself', codeAt(snap, at), h.line);
     const up1 = codeAround(snap, at, -1, (h.above || []).length);
-    (h.above || []).forEach((a, k) => assert.ok(up1[k].startsWith(a), `backupsnapshot.js: the ${h.what} hand-over, code line ${k + 1} above starts "${a}" (found "${up1[k]}")`));
+    (h.above || []).forEach((a, k) => pinned(`backupsnapshot.js: the ${h.what} hand-over`, `${k + 1} above`, up1[k], a));
     return at;
   });
   const dPoolAt = once('backupsnapshot.js', snap, 'const dPool = Object.assign({}, deps, {');
   assert.ok(once('backupsnapshot.js', snap, 'const m = await putManifest(dPool, sealedP, ') > dPoolAt, 'backupsnapshot.js: the pool manifest goes up with dPool, built from deps whole');
   for (const f of ['backupsnapshot.js', 'backupupload.js', 'backuppoollist.js']) {
     const lines = linesOf(f);
-    const naming = lines.flatMap((l, i) => (!isComment(lines, i) && l.includes('memoryAt') ? [i] : []));
+    const naming = lines.flatMap((l, i) => (codeAt(lines, i).includes('memoryAt') ? [i] : []));
     const allowed = sites.filter((s) => s.f === f).map((s) => s.at).concat(f === 'backupsnapshot.js' ? handoverAt : []).sort((x, y) => x - y);
     assert.deepEqual(naming, allowed, `${f}: the only code lines naming memoryAt are its sites and hand-overs (found: ${naming.map((i) => lines[i]).join(' | ')})`);
   }
