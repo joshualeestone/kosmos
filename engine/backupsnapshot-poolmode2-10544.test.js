@@ -1022,6 +1022,9 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     const grants = bodiesOf(c, up.MANIFEST_ROUTE);
     assert.equal(grants.length, 1);
     assert.equal(grants[0].pool_count, 3);
+    // Section 4: the snapshot id travels with the grant, so a restore can open the manifest (code round 2 W2).
+    assert.match(String(k.ctx.snapshot), /^s-[0-9a-f]{8}$/, 'premise: the context has a snapshot id');
+    assert.equal(grants[0].snapshot, k.ctx.snapshot, 'the grant carries the snapshot id');
     const lists = bodiesOf(c, up.MANIFEST_POOL_ROUTE);
     assert.equal(lists.length, 1, 'one batch');
     assert.deepEqual([...lists[0].names].sort(), [...names].sort());
@@ -1030,6 +1033,8 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     assert.ok(om, 'the sealed manifest opens');
     assert.equal(om.namingKeyId, require('./backupkeys').namingKeyId(k.poolKey));
     assert.equal(om.namingKey, k.poolKey.toString('base64'));
+    // CONTROL for the proofKey arm below: a run given no proofKey writes no memberProof.
+    assert.equal(Object.hasOwn(om, 'memberProof'), false, 'no proofKey, no memberProof');
     assert.deepEqual(Object.keys(om.objects).sort(), [...names].sort());
     for (const [n, key] of Object.entries(om.objects)) { assert.match(key, /\/pool\/[0-9a-f]{64}$/); assert.equal(key, keyOf(n)); }
     const byPath = new Map(om.files.map((f) => [f.path, f.chunks]));
@@ -1058,6 +1063,18 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     reached(rc); assert.equal(rc.pool.end, 'complete', `${rc.pool.end}: ${rc.pool.because}`);
     const oc = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, chunksOf.get(rc).bytes);
     assert.equal(oc.objects[names[0]], keyOf(names[0]), 'the pool key, not the index entry');
+    // Section 2: a personal backup's proofKey puts its memberProof in the pool manifest (code round 2 W1).
+    reset();
+    const proofKey = bf.memberProofKey(k.member.sk);
+    const cp = relay(b);
+    const rpk = await take(k, w, await newTable(), cp, { proofKey }, { scanFile: storeAll });
+    reached(rpk); assert.equal(rpk.pool.end, 'complete', `${rpk.pool.end}: ${rpk.pool.because}`);
+    const sealedPk = chunksOf.get(rpk).bytes;
+    const op = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, sealedPk);
+    assert.ok(op, 'premise: the proofKey run\'s manifest opens');
+    assert.ok(op.memberProof, 'the pool manifest carries a memberProof');
+    assert.deepEqual(op.memberProof, bf.memberProof(proofKey, k.ctx, crypto.createPublicKey(k.dev.privateKey)));
+    assert.ok(bf.openManifestByProof(k.member.sk, k.ctx, sealedPk), 'a restore by proof opens it');
   } finally { w.done(); }
 }));
 
@@ -1264,7 +1281,7 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     const MANIFESTS = "refused: this period's manifests are used up (0 left); you can ask for another in 60 seconds (HTTP 429 on /v1/org/backup/manifest, code backup_quota)";
     const rows = [
       ['pool lists 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', LISTS) } }, 'poolLists', (r) => assert.equal(r.pool.code, 'backup_quota', 'pool lists 429: the code')],
-      ['manifests 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', MANIFESTS) } }, 'weekly'],
+      ['manifests 429', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(429, 'backup_quota', MANIFESTS) } }, 'weekly', (r) => assert.equal(r.pool.code, 'backup_quota', 'manifests 429: the code')],
       ['backup_pool_off', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(403, 'backup_pool_off', 'the pool is off') } }, 'poolOff', (r) => assert.equal(r.pool.code, 'backup_pool_off', 'backup_pool_off: the code')],
       ['member', { refuse: { [up.MANIFEST_ROUTE]: refusalOf(403, 'backup_not_member', 'not a member') } }, 'member', (r) => assert.equal(r.pool.code, 'backup_not_member', 'member: the code')],
       ['otherBucket', { manifestBucket: 'bucket2' }, 'moved', (r) => assert.equal(r.pool.moved, 'bucket')],
@@ -1284,12 +1301,23 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     reached(rp);
     assert.equal(rp.pool.end, 'weekly', `${rp.pool.end}: ${rp.pool.because}`);
     assert.match(rp.pool.because, /could not be uploaded/);
+    assert.equal(Object.hasOwn(rp.pool, 'unsure'), false, 'CONTROL: a refusal with no trouble before it is not unsure');
+    // A PUT that met a 503 and then a refusal may have landed: the weekly end carries it as unsure (code round 2 W3).
+    reset();
+    const unsureKey = `o1/m1/1/${PERIOD}/manifest-${b.manifestSeq + 1}`;
+    b.script.set(`PUT ${unsureKey}`, [[503], DENIED]);
+    const ru = await take(k, w, await newTable(), relay(b));
+    reached(ru);
+    assert.equal(manifestPuts(b).filter(([, key]) => key === unsureKey).length, 2, 'premise: the 503 and the refused PUT were both sent');
+    assert.equal(ru.pool.end, 'weekly', `${ru.pool.end}: ${ru.pool.because}`);
+    assert.match(ru.pool.because, /could not be uploaded/);
+    assert.deepEqual(ru.pool.unsure, [{ key: unsureKey }], 'the manifest key is unsure');
     // outlastsChunks after a boundary: the clock moves a week only after the real call answered.
     reset();
     const p = await floorPrimed(b, k, w);
-    const boundary = async (move) => {
+    const boundary = async (move, opts) => {
       let moved = false;
-      const c = relayK(b, p.r1, { manifestLockMs: FLOOR() + 1000 });
+      const c = relayK(b, p.r1, Object.assign({ manifestLockMs: FLOOR() + 1000 }, opts));
       const r = await take(k, w, null, c, poolForm(b, await primedFrom(p.r1, p.t, (n) => (n === p.lowest ? FLOOR() : FLOOR() + DAY))), {
         now: () => (moved ? Date.now() + WEEK : Date.now()),
         uploadManifest: async (d, bytes, opts) => { const out = await up.uploadManifest(d, bytes, opts); moved = move; return out; } });
@@ -1302,6 +1330,12 @@ test('c3a C9 grant and PUT outcomes: each row of section 4 through the real uplo
     const rbc = await boundary(false);
     assert.equal(rbc.manifestAsks, 1);
     assert.equal(rbc.pool.end, 'weekly', `CONTROL: no move, C3's end: ${rbc.pool.because}`);
+    // newPeriod needs outlastsChunks: a 503 on the grant with the same week's move ends weekly (code round 2 W4).
+    const r503 = await boundary(true, { refuse: { [up.MANIFEST_ROUTE]: refusalOf(503, null, 'the relay is busy') } });
+    assert.equal(r503.manifestAsks, 1, `premise: reached the manifest phase (${r503.pool.end}: ${r503.pool.because})`);
+    assert.match(r503.pool.because, /the relay is busy/, 'premise: the grant was refused, not outlasted');
+    assert.equal(r503.pool.end, 'weekly', `${r503.pool.end}: ${r503.pool.because}`);
+    assert.equal(Object.hasOwn(r503.pool, 'newPeriod'), false);
   } finally { w.done(); }
 }));
 
