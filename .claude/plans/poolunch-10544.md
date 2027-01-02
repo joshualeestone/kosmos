@@ -2,20 +2,26 @@
 
 **Branch note.** This file is named after the branch (`poolunch-10544`) because the PR gate looks for a plan of that
 name. Unlike poolseal2-10544.md it is not a pointer: c3b's sketch in `.claude/plans/poolseal-10544.md` ("## c3b,
-sketched", :1742-1754) said c3b would be planned in full after c3a merged, and this is that plan. Where this file and
+sketched", :1786-1798) said c3b would be planned in full after c3a merged, and this is that plan. Where this file and
 the sketch differ, this file wins, and the c3b PR adds one line under the sketch's heading saying so (step 9).
 
 Parent plan: `.claude/plans/poolup-10544.md` (VERSION 5.23): P4 (:17-45, an unchanged answer is a successful ending;
 THE HASH SEPARATES THE TWO KINDS; a demoted name drops `sealed`, :26-29), section 1 NAME TABLE and STAT CACHE
 (:122-190), section 2c (:268-276, "the unchanged skip ... is decided after the walk, just before the seal, and is a
-successful ending"), section 5 (:398-420; its ":406-408" is "On an unchanged answer instead: the stat cache alone (the
-last completed manifest stays the earlier one)"), Order of work c and d (:432-449), Checks "Review 30" and "Review 31"
-(:522-528). Sibling plan: poolseal-10544.md (c3a), its sections 1, 2, 7 and 9 and its rule "Reaching the phase"
-(:881). c2c's order premise: poolmode-10544.md :46-50.
+successful ending"), section 5 (:398-423; its ":406-408" is "On an unchanged answer instead: the stat cache alone (the
+last completed manifest stays the earlier one)"), Order of work c and d (:432-467), Checks "Review 30" and "Review 31"
+(:530-536). Sibling plan: poolseal-10544.md (c3a), its sections 1, 2, 7, 8 and 9 and its rule "Reaching the phase"
+(:925). c2c's order premise: poolmode-10544.md :46-50.
 
-Every kosmos citation is at this branch's base, origin/main 9f529a5027 (c3a2 merged), re-read at bc493983de for plan
-round 1 (W6) and at fd9bf4e422 for plan round 2. c3a3 (the memory seams, in review elsewhere) touches the same manifest block of backupsnapshot.js; see
-"Merge order". c3b sends no relay request and adds none. The relay is read for one call only, "Where the plan and the
+Every kosmos citation is at this branch's HEAD 826deb601f, rebased onto origin/main fc5b046d91 (c3a3, #12135, merged:
+the memoryAt seams and M2a, M2b and M2c), and was re-read there for plan round 3 (W2). Since the old base 9f529a5027
+c3a3 changed engine/backupsnapshot.js (lines after the takeSnapshot doc move by 4, after step 7's sealOffThread call by
+5, after the `after-manifest-names` seam by 6), engine/backupsnapshot-poolmode2-10544.test.js (M2 appended after C12,
+:1466-1660; nothing before it moved), poolseal-10544.md and poolup-10544.md. The unit test file, backuprun.js,
+backupstate.js, backuppoolwalk.js, backuppooltable.js, backupformat.js and test-support/poolfake-10544.js are byte for
+byte as at 9f529a5027 (`git diff --stat 9f529a5027 826deb601f` names none of them), so their citations stand as read
+in rounds 1 and 2; each cited line in the changed files was read again at 826deb601f. c3b keeps c3a3's seam where M2c
+pins it (section 4; "Merge order"). c3b sends no relay request and adds none. The relay is read for one call only, "Where the plan and the
 code disagree" item 8 (what /manifest-pool records and what a pool grant does to a row), at kosmos-relay origin/main
 9bf1829922; no relay change is asked.
 
@@ -35,29 +41,29 @@ extra weekly manifest a period on a second pool run (poolseal-10544.md :27-29).
 
 ## 1. Where the check sits (the one order)
 
-c3a's manifest phase (backupsnapshot.js:1606-1710) runs steps 1 to 12 (poolseal-10544.md section 1). c3b adds ONE step
+c3a's manifest phase (backupsnapshot.js:1610-1716) runs steps 1 to 12 (poolseal-10544.md section 1). c3b adds ONE step
 between step 3 and step 4, numbered 3b so no c3a step comment or plan reference moves:
 
 1. release `prows` and `vrows` (unchanged);
-2. every chunk a file names is in `stored` (:1612, unchanged);
-3. the distinct names fit MAX_POOL_PER_MANIFEST (:1616-1617, unchanged);
+2. every chunk a file names is in `stored` (:1616, unchanged);
+3. the distinct names fit MAX_POOL_PER_MANIFEST (:1620-1621, unchanged);
 3b. **NEW.** The pool hash is computed here, once, and the unchanged check runs (section 2 below);
-4. a bucket prefix is known (:1619);
-5. the pending demotions re-gated, roomLeft first (:1620-1628);
-6. the manifest built (:1629-1634); its hash line (:1635) is REMOVED, since step 3b computed `poolHash`;
+4. a bucket prefix is known (:1623);
+5. the pending demotions re-gated, roomLeft first (:1624-1632);
+6. the manifest built (:1633-1638); its hash line (:1639) is REMOVED, since step 3b computed `poolHash`;
 7. to 12. as c3a.
 
 Why there, and not where the sketch or the code's numbering would put it:
 - After step 2: the unchanged answer says every name the earlier manifest named is still on the relay at a lock the
   manifest may name. Step 2 is what proves every chunk a file names is in `stored` this run (PROVED at the floor or
-  stored by this run's walk at its own pool key and a lock at or past the floor, :1456-1466, the check at :1461). An
+  stored by this run's walk at its own pool key and a lock at or past the floor, :1460-1470, the check at :1465). An
   unchanged answer before it could vouch for a name the run never proved.
 - After step 3: step 3 is a fact about the manifest (it could be a valid pool manifest at all). A tree over the cap
   can never have completed a manifest, so no lastSealed can match it; keeping 3 first means no answer of this run,
   ok or not, describes a manifest that could not exist.
 - BEFORE step 4: an unchanged run usually sends no relay request at all (every predicted name PROVED at its lock, the
   pass asks nothing, the walk stores nothing), so no answer names a bucket and `state.pool.bucketPrefix` is only the
-  given one (:1046). Step 4 exists because "the manifest goes to the pool chunks' bucket"; an unchanged answer sends no
+  given one (:1050). Step 4 exists because "the manifest goes to the pool chunks' bucket"; an unchanged answer sends no
   manifest. After step 4, a pool input with `bucket: null` would end `weekly` and its fall-through would seal a weekly
   manifest, spending where the right answer spends nothing. Answering with no bucket known is safe because the hash
   already covers the bucket: "A different bucket is a rotation, which changes the key id" (poolseal-10544.md
@@ -83,23 +89,27 @@ const poolKeyId = namingKeyIdOf(poolNamingKey);
 const poolHash = poolContentHash(ctx, memberPk, poolKeyId, { files, redacted, skipped, skippedNotListed: skippedExtra });
 const last = input.lastSealed;   // read once
 if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.size === 0) {
-  ... the stat cache writes (section 4) ...
+  let statsWritten = true;
+  try { poolStatWrites(pin.table, state, listed); } catch { statsWritten = false; }   // c3b step 3b (plan poolunch-10544 section 4)
   return { ok: true, unchanged: true, sealedHash: poolHash, files: files.length, skipped: skipped.length + skippedExtra,
     skippedList: skipped.slice(-SKIPS_REPORTED).reverse(), uploaded, reused, added, bucket: state.bucket,
     pool: { end: 'unchanged', fallThrough: false, reason: null, poolCount: poolList.length, statsWritten } };
 }
 ```
 
-- The hash is the same value step 6 used to compute: poolContentHash (:975-978) reads only `m.files`, `m.redacted`,
+- `pin.table` because `table` is first bound at step 11 (:1684, `const table = pin.table;`); `listed` and `state` are
+  the same values step 12 reads (:1706, :1701). Step 3b adds no memoryAt seam and names no memoryAt (section 4, what
+  M2c's naming check :1654-1659 allows).
+- The hash is the same value step 6 used to compute: poolContentHash (:979-982) reads only `m.files`, `m.redacted`,
   `m.skipped` and `m.skippedNotListed` plus the key id, `ctx.epoch`, the member key and (after section 2a)
   `ctx.period`, none of which any step between 3b and 6 writes, and step 6's `pm` carries exactly these same four values (the
-  same arrays, :1632-1633) with `namingKeyId: namingKeyIdOf(poolNamingKey)`. Nothing between 3b and 6 writes them
+  same arrays, :1636-1637) with `namingKeyId: namingKeyIdOf(poolNamingKey)`. Nothing between 3b and 6 writes them
   (step 4 reads a prefix, step 5 hands the re-gate frozen views of rows, not of `files`). Step 6 keeps
   `namingKeyId: poolKeyId` in `pm` so the two cannot name different key ids, and the ok answer's `sealedHash:
-  poolHash` (:1707) is unchanged in text. c3a2's C2 arm (poolmode2 :1063, sealedHash equals poolContentHash over the
+  poolHash` (:1713) is unchanged in text. c3a2's C2 arm (poolmode2 :1063, sealedHash equals poolContentHash over the
   opened manifest) is the guard that the move changed no complete run's hash.
-- `demotedNames` is the run's names demoted from PROVED: the pass's (:1259) and every storeBatch answer's `demoted`
-  (:1439). The list's demotions come later and cannot happen on this path. A file demoted by the names test (c2c D4,
+- `demotedNames` is the run's names demoted from PROVED: the pass's (:1263) and every storeBatch answer's `demoted`
+  (:1443). The list's demotions come later and cannot happen on this path. A file demoted by the names test (c2c D4,
   `pendingDem`, kind 'names') is NOT a demoted name: its prediction was wrong, no relay object was found missing, and
   this answer's stat writes correct its entry. See "Where the plan and the code disagree", item 4.
 - A name the table does not hold as PROVED reaches the walk by one of two paths (storeBatch's classification,
@@ -133,26 +143,27 @@ if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.siz
 Why: the weekly hash covers the period in effect, because its naming key is minted per period (backupstate.forPeriod,
 backupstate.js:492-502, a new key for a label it has not seen), so last week's weekly hash can never match this week.
 The pool hash as c3a2 wrote it covers the epoch, the member key, the pool naming key id (one per EPOCH), files,
-redactions and skips (backupsnapshot.js:975-978), so over an unchanged tree it is the same value every week. c3b is
+redactions and skips (backupsnapshot.js:979-982), so over an unchanged tree it is the same value every week. c3b is
 the first slice that compares it; without this change a caller that hands a pool run last week's hash would get
 `unchanged` and no manifest for the new week. It costs nothing now: no production pool run exists (backuprun.js
 builds no `pool` input, and the fixture grep below finds no stored pool hash), so no stored hash has to migrate.
 
-The change, exactly: poolContentHash (backupsnapshot.js:975-978), its array at :977 becomes
+The change, exactly: poolContentHash (backupsnapshot.js:979-982), its array at :981 becomes
 `['pool', String(ctx.epoch), String(ctx.period), pk, poolKeyId, m.files, m.redacted, m.skipped, m.skippedNotListed]`.
 The period is its own element, right after the epoch, as a string (the ISO week label, "2027-W01"; `String()` as for
-the epoch, so a context with no period hashes the text "undefined" rather than throwing; every pool run's context has
-one, since keyProblem compares every key's period with `ctx.period` (backupsnapshot.js:296) and the walk compares
-every grant's period with it (backuppoolwalk.js, the `newPeriod` stops after each grant). JSON array
-elements cannot run into each other, so no separator is needed. contentHash (:967-970) is NOT changed: the weekly
-hash and its pinned vector stay as they are. The comment at :971-974 gains "and the period (kosmos#10544 c3b: the pool
+the epoch, so a context with no period hashes the text "undefined" rather than throwing). Every pool run that reaches
+step 3b has one: snapshotInner :1056, `if (!ho && !periodsNear(t).has(ctx.period)) return fail(...)`, refuses before
+anything is read any context whose period is not this clock's or a neighbour's, and pool mode has no hand-over (`ho`
+undefined, section 3), so an undefined period never gets past it. JSON array
+elements cannot run into each other, so no separator is needed. contentHash (:971-974) is NOT changed: the weekly
+hash and its pinned vector stay as they are. The comment at :975-978 gains "and the period (kosmos#10544 c3b: the pool
 naming key lasts an epoch, so without it an unchanged tree would hash the same every week)".
 
 c3a's checks that assert a hash value or compare hashes, each re-read at HEAD:
 - C1 (poolmode :1213-1237). :1218 (pool not equal weekly, one key id), :1219, :1220 (stable over two calls), :1221
   (the pool key id covered): each compares two calls over one `ctx`, so each still holds. WEEKLY_VECTOR (:1238,
   asserted at :1217) is contentHash's and is untouched. The variants (:1225-1232): C1's `ctx` (:1214, `{ epoch: '1' }`)
-  gains `period: '2027-W01'`, so the period is a real input there; contentHash reads only `ctx.epoch` (:969), so
+  gains `period: '2027-W01'`, so the period is a real input there; contentHash reads only `ctx.epoch` (:973), so
   WEEKLY_VECTOR still holds, and :1217 is the assert that says so. The variant `['the epoch', { epoch: '2' }, ...]`
   (:1230) becomes `Object.assign({}, ctx, { epoch: '2' })`, so it still changes ONE input. A new variant
   `['the period', Object.assign({}, ctx, { period: '2027-W02' }), pk, m]` is added. Mutant: `String(ctx.period)`
@@ -166,7 +177,8 @@ No other pool test asserts or compares a pool hash value (grep of both pool file
 
 The new behavioural check is U8 (section 8).
 
-The fixture grep (the weakest premise's fourth part, verified at HEAD fd9bf4e422, each with a control that can hit):
+The fixture grep (the weakest premise's fourth part, verified at fd9bf4e422 and run again at 826deb601f, each with a
+control that can hit):
 - `poolContentHash` is named only in engine/backupsnapshot.js and the two pool test files.
 - The only 64-hex string literal in any pool test or fake (backupsnapshot-poolmode, -poolmode2, backuppoolwalk,
   backuppooltable tests, test-support/poolfake-10544.js) is WEEKLY_VECTOR (poolmode :1238), a weekly hash.
@@ -189,7 +201,7 @@ costs one extra pool manifest, never a wrong answer.
   `if (input.handover !== undefined) return 'pool mode takes no hand-over';` with its comment rewritten to "A hand-over
   is never pooled (kosmos#10544 c3b accepts lastSealed: plan poolunch-10544)". The hand-over refusal is the sketch's
   "the hand-over refusal stays".
-- No shape check is added for lastSealed: the weekly path takes any string and compares it (:1726), and a value that is
+- No shape check is added for lastSealed: the weekly path takes any string and compares it (:1732), and a value that is
   not a 64-hex hash simply never matches. A pool run that refused a malformed one would end `input` and fall through to
   a weekly run that accepts it, which is the same spending with an extra step.
 
@@ -207,13 +219,75 @@ this table). Any throw in 1 or 2 is caught: the answer stays `ok: true, unchange
 `pool.statsWritten: false`, for c3a's reason (a missing entry costs the next run a read and a HEAD, never a wrong
 backup; poolseal-10544.md section 7's weakest premise covers a half-written cache).
 
-To keep one copy of the rule, c3b lifts c3a's lines :1695-1704 into a function in backupsnapshot.js,
-`poolStatWrites(table, state, listed)` (throws on failure, returns nothing): the entries line (:1695), the setStat
-loop (:1696), the drop rule's comment, set and loop (:1697-1704). EXCLUDED from the lift, by line: :1693 (`try {`),
-:1694 (`table.setManifestNames(poolList);`, which stays in the complete path only and must never reach the unchanged
-path, above) and :1705 (`} catch { statsWritten = false; }`, which each caller keeps). The complete path becomes
-`try { table.setManifestNames(poolList); poolStatWrites(table, state, listed); } catch { statsWritten = false; }`,
-the same calls in the same order; the unchanged path is `try { poolStatWrites(...) } catch { statsWritten = false; }`.
+To keep one copy of the rule, c3b lifts c3a's lines :1701-1710 into a function in backupsnapshot.js,
+`poolStatWrites(table, state, listed)` (throws on failure, returns nothing): the entries line (:1701), the setStat
+loop (:1702), the drop rule's comment (:1703-1704), set (:1705) and loop (:1706-1710). EXCLUDED from the lift, by line:
+:1697 (`let statsWritten = true;`), :1698 (`try {`), :1699 (`table.setManifestNames(poolList);`, which stays in the
+complete path only and must never reach the unchanged path, above), :1700 (c3a3's `after-manifest-names` seam, which
+M2c pins straight below :1699 and which stays in snapshotInner, where M2a's stack check expects it) and :1711
+(`} catch { statsWritten = false; }`). Each caller keeps its own flag, try and catch.
+
+The complete path's lines :1697-1711 become exactly these six (indentation as today; the first four and the last are
+today's lines byte for byte, the seam line included):
+```
+      let statsWritten = true;
+      try {
+        table.setManifestNames(poolList);
+        if (typeof deps.memoryAt === 'function') { try { deps.memoryAt('after-manifest-names'); } catch { /* a reading never stops the run */ } }   // tests only (M2, section 8)
+        poolStatWrites(table, state, listed);
+      } catch { statsWritten = false; }
+```
+The same calls in the same order as today: the names, the reading, then the stat writes. The unchanged path (step 3b,
+section 2) is the two lines
+```
+  let statsWritten = true;
+  try { poolStatWrites(pin.table, state, listed); } catch { statsWritten = false; }   // c3b step 3b (plan poolunch-10544 section 4)
+```
+and the function, placed after poolContentHash and before snapshotInner (today's blank line :983), is c3a's body with
+only its indentation changed:
+```
+/* kosmos#10544 c3b (plan poolunch-10544 section 4): a successful pool run's stat cache writes (c3a section 7 steps 3 and
+   4), in memory, for the complete and the unchanged ends. Throws on failure; each caller answers statsWritten false. */
+function poolStatWrites(table, state, listed) {
+  const entries = state.statEntriesDropped || !Array.isArray(state.statEntries) ? [] : state.statEntries;
+  for (const e of entries) table.setStat(e);
+  // A listed file with no entry this run loses an old entry whose stat differs from the listing; an unchanged one
+  // keeps it (a run with no known-secrets tag writes no entries and must not wipe a cache that is still right).
+  const entered = new Set(entries.map((e) => e.path));
+  for (const f of listed.files) {
+    if (entered.has(f.path)) continue;
+    const old = table.statOf(f.path);
+    if (old && (String(old.size) !== String(f.size) || String(old.mtimeNs) !== String(f.mtimeNs) || String(old.ctimeNs) !== String(f.ctimeNs) || String(old.ino) !== String(f.ino))) table.dropStat(f.path);
+  }
+}
+```
+Neither poolStatWrites nor step 3b names memoryAt in code, and the unchanged path adds no seam.
+
+What this does to c3a3's checks (poolmode2, read at 826deb601f), each of which stays green with NO change:
+- M2c (:1563-1660). The after-manifest-names row of its site table (:1616) pins `table.setManifestNames(poolList);` as
+  the whole code line straight above the seam: still true, since the lift leaves :1699 and :1700 adjacent. `once`
+  (:1599-1603, used at :1621) needs exactly one code line with `deps.memoryAt('after-manifest-names')`: still one,
+  since step 3b adds none. The canonical-line regex (:1626-1627) reads the seam line, which is unchanged. The naming
+  check (:1654-1659) allows in backupsnapshot.js only the three sites and the two hand-over lines: poolStatWrites and
+  step 3b name none. The sealOffThread hand-over pin (:1642) reads the two code lines above it (`deps.sealWorkerFile
+  ...` and `let sealedP = ...`); the step 6 hash line c3b removes (:1639) is above `let poolSealedHere = null;` and the
+  step 7 comment, outside both. So c3b's shape passes M2c, and a lift that dropped the seam, moved it off the line
+  below setManifestNames, or put poolStatWrites between the two would go red there.
+- M2a (:1511-1562). Its order and count (:1541) and stack check (:1542, `after-manifest-names` in snapshotInner) are
+  unchanged: the seam stays in snapshotInner, once. Its position state (:1538, asserted at :1545-1546: the manifest's
+  names in the table and NO stat entry for a/1.txt at after-manifest-names) holds because poolStatWrites runs after the
+  seam; its premise :1544 (the run writes that entry) holds because poolStatWrites writes it. A lift that called
+  poolStatWrites before the seam goes red at :1545-1546.
+- M2b (:1554, :1560): the complete answer is the same with or without a hook; the lift changes no answer.
+
+On an UNCHANGED run, no memoryAt reading happens at all: step 3b returns before step 7's sealOffThread
+(after-stringify, after-post), before uploadManifest (upload-before-ask, backupupload.js:1261), before sendPoolList
+(after-batches, backuppoollist.js:85) and before step 12 (after-manifest-names); the pass and the walk
+(backuppoolextend.js, backuppoolwalk.js) name no memoryAt. M2a's assertions do not apply to such a run: its subject is
+a complete run, which it asserts (`end complete`, :1540) before the five points, and none of its runs is given a
+lastSealed. U6 pins the unchanged case instead (section 8: a recording hook records nothing; its CONTROL records
+exactly M2_POINTS).
+
 c3a2's C12 (poolmode2 :1392-1464) pins the complete path's writes, their order and the drop rule, so the lift is covered
 where it lands. Not exported (no test needs it by name; the reachability test looks only at exported names).
 
@@ -222,7 +296,7 @@ orders compaction before the state write for this ending too (c3a D8).
 
 ## 5. The answer, and how it differs from the weekly unchanged answer
 
-takeSnapshot (:930-961, its doc :812-929) then adds `manifestAsks: 0` (no ask was counted), no `askedAt`, and `statEntries` (or
+takeSnapshot (:934-966, its doc :812-933) then adds `manifestAsks: 0` (no ask was counted), no `askedAt`, and `statEntries` (or
 `statEntriesDropped: true`); poolAnswer (:239-252) merges the pool state. The final answer:
 
 ```
@@ -236,7 +310,7 @@ poolAnswer change: `moveAll` (:244) gains `&& pool.end !== 'unchanged'`, so the 
 `because` is set (D9's reason: backuprun reads `ok === true` at :290, withRun reads `unchanged` and `sealedHash` at
 backupstate.js:570, personalbackup reads skipped and skippedList, and under `pool.*` none of them would see them).
 
-The weekly unchanged answer (:1726-1728, then the same takeSnapshot additions) differs in exactly these:
+The weekly unchanged answer (:1732-1734, then the same takeSnapshot additions) differs in exactly these:
 | field | weekly unchanged | pool unchanged |
 |---|---|---|
 | `sealedHash` | contentHash, weekly naming key id, weekly names | poolContentHash, tagged 'pool', the period, pool key id, pool names |
@@ -268,12 +342,12 @@ Not spent on an unchanged answer (each one asserted by a check in section 8):
 - no manifest PUT (the bucket's non-pool PUT count does not move);
 - no `table.setPending` call at all (U1 spies on it: 0 calls), no /manifest-pool batch (MANIFEST_POOL_ROUTE), no forced stale pass (/extend after the walk);
 - no walk-phase re-gate call at step 5 and no step 5 roomLeft end;
-- no `setManifestNames`.
+- no `setManifestNames`, and no memoryAt reading (section 4; U6 records none).
 
 Checked against the parent: section 5 "On an unchanged answer instead: the stat cache alone (the last completed
 manifest stays the earlier one)"; P4 "(ok with unchanged ..., so no manifest is needed) is a SUCCESSFUL ending ...:
 no fall-through"; section 2c "decided after the walk, just before the seal"; #12032's unchanged answer "seals nothing
-and asks for no grant" (backupsnapshot.js:964-965). The sketch adds nothing the parent does not (it says "nothing spent on the manifest
+and asks for no grant" (backupsnapshot.js:968-969). The sketch adds nothing the parent does not (it says "nothing spent on the manifest
 yet", which this list makes exact). Nothing here needs the relay's answer. One relay behaviour is relied on, not
 by this list but by the call that a re-PUT name still answers unchanged: item 8 of "Where the plan and the code
 disagree", read from the relay's code and named in the weakest premise.
@@ -285,7 +359,7 @@ In engine/backupsnapshot.js:
 - :815-817, the lastSealed paragraph of takeSnapshot's doc: add "In pool mode the hash is the pool hash
   (poolContentHash, which covers the period, so a hash from another period never matches) and the answer also carries
   `pool` { end: 'unchanged', ... } (kosmos#10544 c3b); a run with a demoted name always seals."
-- :971-974, poolContentHash's comment, and :977, its array: the period added (section 2a).
+- :975-978, poolContentHash's comment, and :981, its array: the period added (section 2a).
 - :867, "Every answer but a complete one is ok false with a `pool` field" becomes "Every answer but a complete or an
   unchanged one is ok false with a `pool` field" (W7: after c3b the unchanged answer is ok true too).
 - :872, the refusal list "a lastSealed or a hand-over given" becomes "a hand-over given".
@@ -296,9 +370,15 @@ In engine/backupsnapshot.js:
   "then, when input.lastSealed equals the pool hash and no name was demoted, the unchanged answer: the stat cache
   written, nothing sealed or asked, pool { end: 'unchanged', fallThrough: false, reason: null, poolCount,
   statsWritten } (c3b)", and the successful ends listed become `complete` and `unchanged`.
+- :928-932, the memoryAt seam list in the "Seams for tests" paragraph: add "a pool run that answers unchanged reads
+  none (it ends before the seal, c3b)". A comment, which M2c takes out before it reads code.
+- :237-238, poolAnswer's header comment "the allowlist past the refusals (precheck exempt)" becomes "the allowlist past
+  the refusals (precheck, complete and unchanged exempt)" (it was already short of `complete` after c3a2; N5 of plan
+  round 3).
 - :243, poolAnswer's comment "A complete pool run is a stored snapshot (c3a2, D9)" gains "and an unchanged one
   answers as the weekly unchanged one (c3b)".
-- :1635 removed and a 3b comment added at the new step, naming this plan.
+- :1639 removed and a 3b comment added at the new step, naming this plan.
+- poolStatWrites' own header comment (section 4), new.
 In engine/backupsnapshot-poolmode-10544.test.js:
 - :223-224, C1's comment and arm naming c3a C14's lastSealed arm are removed with the arm (section 8, C1m); :222,
   the general "a refusal keeps its own sentence" assert, stays.
@@ -309,14 +389,14 @@ engine/backuprun.js:178 ("for c3 to write") stays true: c3 now writes them on bo
 
 ## 8. Checks to write
 
-### Reaching the check (this slice's form of c3a's "Reaching the phase", poolseal-10544.md :881)
+### Reaching the check (this slice's form of c3a's "Reaching the phase", poolseal-10544.md :925)
 - An arm whose subject is the UNCHANGED answer needs no separate "reached" premise for the check itself, since no other
   site answers `pool.end === 'unchanged'`; it asserts that end first, with `r.pool.because` and the top-level
   `r.because` in the message. It then asserts, before its subject, that the walk ran over the whole tree:
   `r.files === <the tree's file count>` and `r.statEntries.length === <that count>` (a run that stopped early has
   neither), and that its lastSealed came from a priming run that completed: `r1.pool.end === 'complete'` and
   `/^[0-9a-f]{64}$/` on `r1.sealedHash`. An arm whose entries were DROPPED (U2 (a) and (b)) has no `statEntries` key
-  (takeSnapshot :959 answers `statEntriesDropped: true` instead), so its whole-tree premise is `r.files === <count>`
+  (takeSnapshot :963 answers `statEntriesDropped: true` instead), so its whole-tree premise is `r.files === <count>`
   plus `r.statEntriesDropped === true` and `Object.hasOwn(r, 'statEntries') === false`.
 - An arm whose subject is "this run SEALED despite a lastSealed" asserts `reached(r)` (manifestAsks >= 1) and
   `r.pool.end === 'complete'` first, since an early end (budget, regate, weekly) also answers "not unchanged". Where
@@ -347,7 +427,7 @@ unchanged run uses only routes it already answers, and the check is that the man
   and calls through. Assert: end `unchanged`, `ok` true, `unchanged` true,
   `sealedHash === r1.sealedHash`; `manifestAsks` 0 and no `askedAt` key; fakeManifest, fakeList and beforeManifest
   called 0 times; the seal marker absent; the setPending spy called 0 times (W2: `t2.pending` alone cannot fail, since
-  the complete path's `finally` at :1709 also leaves it null); no poolRegate call with phase 'walk' (a premise only,
+  the complete path's `finally` at :1715 also leaves it null); no poolRegate call with phase 'walk' (a premise only,
   NOT a mutant killer: this run has no pending demotion, so step 5 never calls the re-gate even on a sealing path;
   U5 (a) is the live check); `pool` is exactly `{ end:
   'unchanged', fallThrough: false, reason: null, poolCount: <distinct names>, statsWritten: true, because: undefined,
@@ -358,12 +438,13 @@ unchanged run uses only routes it already answers, and the check is that the man
   the table: the left-out file's entry now equals its entry in `r.statEntries`, every other entry equal,
   `t2.pending` null, `t2.manifestNames.size` 0. CONTROL in the same test: the same run 2 with
   `lastSealed: 'f'.repeat(64)` reaches the phase and ends `complete` with the seal marker written, and its own
-  setPending spy records exactly three calls in order: the record (a non-null object naming the manifest key, :1680),
-  null at step 12 (:1691), null again in the `finally` (:1709). So the spy can give the sealing answer.
+  setPending spy records exactly three calls in order: the record (a non-null object naming the manifest key, :1685),
+  null at step 12 (:1696), null again in the `finally` (:1715). So the spy can give the sealing answer.
   Mutants, each red on the U1 assert named: compare against `contentHash(ctx, memberPk, namingKeyId, ...)` (the weekly
   hash, the sketch's named control: end `complete`); the check after step 7 (marker written); after step 9
   (beforeManifest called); after step 10 (fakeManifest called, manifestAsks 1); after step 11 (the setPending spy
-  records the record: 1 call, not 0); `moveAll` without the `unchanged` exemption (top-level `because` is the fixed
+  records at least 1 call, the first the record, not 0: a check between :1685 and the `try` records 1, one inside the
+  `try` returns through the `finally` at :1715 and records 2, the record then null; N1 of plan round 3); `moveAll` without the `unchanged` exemption (top-level `because` is the fixed
   sentence, `unchanged` under `pool`); `setManifestNames(poolList)` on this path (`manifestNames.size` > 0);
   `poolStatWrites` not called here (the left-out entry missing); the condition reduced to a string test (the CONTROL
   answers unchanged); `statsWritten` missing or hard-coded `false` (`pool` deepEqual). NOT killed by U1: `statsWritten`
@@ -390,15 +471,25 @@ unchanged run uses only routes it already answers, and the check is that the man
   given it as lastSealed reaches the phase and ends `complete` with a sealedHash different from it. (b) A weekly run
   given the pool run's sealedHash calls its uploadManifest stub once and answers `ok` true without `unchanged`.
   CONTROL for (b): the weekly run given its own sealedHash answers `unchanged: true` with the stub not called, so the
-  weekly check is live in that arm. (c) The shape: U1's answer's top-level keys equal the weekly CONTROL's plus
-  `pool`, exactly. Mutants: the pool check accepting any string ((a) red); a pool answer key added or dropped ((c)
-  red). Not a mutant here: the pool block falling through to the weekly check at :1726; the block has no path out
+  weekly check is live in that arm. (c) The shape, in this test (N4 of plan round 3: no comparison against another
+  test's answer): a pool run given (a)'s pool sealedHash as lastSealed, over a fresh table primed with (a)'s pool run's
+  stat entries as U1's is, first asserts end `unchanged` and the whole-tree premise ("Reaching the check"); its
+  top-level keys then equal (b)'s CONTROL answer's (the weekly unchanged one, which carries `statEntries` since C25's
+  weekly run is given the pool naming key, :702, :707) plus `pool`, exactly. Mutants: the pool check accepting any string ((a) red); a pool answer key added or dropped ((c)
+  red). Not a mutant here: the pool block falling through to the weekly check at :1732; the block has no path out
   (every branch returns), and a weekly contentHash over pool names matches no weekly run's hash, so no arm could see
   it; left to review, as c2c's premise said ("or give the pool run its own hash").
 - **U5 (unit): the check sits before steps 4 and 5.** Each arm first builds the matching lastSealed from a complete
-  run over the same tree (premise). (a) c3a C10's setup (:1277-1307: one file's entry with another name, so a names
-  demotion is pending at step 5) given the lastSealed and the poolRegate that says no at step 5: end `unchanged`, no
-  'walk' poolRegate call, `manifestAsks` 0; C10's own arms unchanged, as its CONTROL. (b) c3a C11's roomLeft arm
+  run over the same tree (premise). (a) c3a C10's setup (:1277-1307: two files with one content, `batchBytes: 1`,
+  a/2.txt's entry given another name, so a names demotion is pending at step 5), copied into U5 as its own `arm`
+  closure (C10's is local to C10's test) with the poolRegate that says no at step 5, and run twice in this one test
+  (W3 of plan round 3). CONTROL first, the arm with NO lastSealed, asserting C10's own premises on this copy: the
+  views' phases exactly `['pass', 'walk']`, `views[1].demoted` exactly `[['a/2.txt', 'names']]`,
+  `store.calls.length === 1`, then end `regate` with `pool.because === 'the pool re-gate did not say go'` (so a names
+  demotion really was pending at step 5 and the re-gate really can end the run). Then the same arm given the
+  lastSealed: end `unchanged`, the views' phases exactly `['pass']` (no 'walk' re-gate call), `store.calls.length ===
+  1` (the walk ran its batch), `manifestAsks` 0. The lastSealed comes from the copied setup's go run (`arm(false)`,
+  end `complete`, C10's own CONTROL shape). (b) c3a C11's roomLeft arm
   (:1343-1352: a storeBatch figure too small, which ends `budget` with POOL_ROOM_WHY at step 5) given the lastSealed:
   end `unchanged`; the same arm without it still ends `budget` with POOL_ROOM_WHY (CONTROL, asserted in the same
   test). (c) a pool input with `bucket: null` whose fakeStore names no bucket, given the lastSealed: end `unchanged`
@@ -424,8 +515,13 @@ unchanged run uses only routes it already answers, and the check is that the man
   one object): exactly one /extend (the pass), still `unchanged`, still no manifest route. CONTROL: run 2 with
   `lastSealed: 'f'.repeat(64)` and `budget((v) => ({ objects: v.extendNames.length, bytes: 2 ** 30 }))` (the bytes
   cover step 8's eight manifest sizes) reaches the phase, ends `complete` and adds exactly one manifest PUT.
+  The memory seams (W1 of plan round 3): the first arm's run 2 and the CONTROL's are each given a recording hook,
+  `memoryAt: (point) => seen.push(point)` (M2a's form, poolmode2 :1529-1530, through `take`'s deps). The first arm's
+  records exactly `[]` (an unchanged run reads no seam, section 4); the CONTROL's records exactly `M2_POINTS`
+  (poolmode2 :1500), so the hook is live in this test.
   Mutants: the same as U1's placement mutants through the real uploadManifest (a check after step 10 adds a manifest
-  PUT and a MANIFEST_ROUTE: red); `poolStatWrites` not called on this path (the left-out entry stays null: red);
+  PUT and a MANIFEST_ROUTE: red; a check after step 7 makes the first arm's hook record after-stringify and after-post:
+  red); `poolStatWrites` not called on this path (the left-out entry stays null: red);
   `unchanged` dropped from the pool answer (the withRun result gains `sealed`: red). withRun itself is not changed by
   c3b, so no mutant of withRun is claimed.
 - **U7 (end to end, poolmode2): a name the table does not hold as PROVED, its object absent and PUT again, still
@@ -478,6 +574,16 @@ unchanged run uses only routes it already answers, and the check is that the man
   asserts :1063-1064) and C13 (:1134-1136) run unchanged and must stay green: they are the check that
   `poolStatWrites`, the moved hash and the period in it changed nothing a complete run can see. No assertion in them
   changes; C1's changes are in section 2a.
+  c3a3's M2a, M2b and M2c (poolmode2 :1511-1562 and :1563-1660) also run unchanged and must stay green, with no
+  assertion, pin or site-table row edited (section 4 gives each line they read): M2a's five points once each in order
+  (:1541), its stack check (:1542) and its position states (:1538, :1544, :1545-1546: names in the table and no stat
+  entry yet at after-manifest-names, the entry written after it); M2b's equal answers (:1554, :1560); M2c's
+  after-manifest-names row (:1616, `table.setManifestNames(poolList);` straight above the seam), its once and
+  canonical-line checks (:1621, :1626-1627), the hand-over pins (:1641-1651) and the naming check (:1654-1659). If the
+  lift needs any of them edited, the lift is wrong, not the check. Mutants, seen red and recorded with the rest (step
+  8): the seam dropped from the complete path (M2a :1541 and M2c :1621 red); poolStatWrites put between
+  setManifestNames and the seam (M2c :1616 red); poolStatWrites called before setManifestNames (M2a :1545-1546 red, a
+  stat entry at after-manifest-names).
 
 Run before each review round: both pool test files, backupsnapshot.test.js (the weekly unchanged check is not touched,
 and this is its guard), backuprun.test.js (which passes lastSealed on weekly runs), then `yarn test:pre-pr`.
@@ -493,14 +599,16 @@ In the c3b PR, in `.claude/plans/poolseal-10544.md` (each an added clause, nothi
   answer lacks: the hash inputs and `demotedNames`) but not in spirit: c3b MOVES c3a's hash computation earlier
   (step 3b), a change inside c3a's block, reviewed in c3b.
 - :182 ("In c3a nothing compares against it yet (lastSealed refused); c3b does."): add "(step 3b, poolunch-10544.md)".
-- :842-843 ("Not in this slice: c3b ..."): left as c3a's record.
+- :884-885 ("Not in this slice: c3b ..."): left as c3a's record.
 - :23-25 ("Reason for this order: c3b's check compares against a pool hash only c3a can produce ..."): left as c3a's
   record; it is true of the order c3a chose, which is what it describes (N6 of plan round 2).
-- :17-18 ("`lastSealed` stays REFUSED in pool mode ... (backupsnapshot.js:205-206)") and :822 (D10: "c3a keeps
+- :17-18 ("`lastSealed` stays REFUSED in pool mode ... (backupsnapshot.js:205-206)") and :864 (D10: "c3a keeps
   lastSealed refused; d after c3b"): left as c3a's record; both are true of c3a, which is what they describe (N4).
-- :862 ("c3b only on a pool unchanged"): made true by section 4 here; no edit.
-- :1742 (the sketch heading): add one line under it: "Planned in full in poolunch-10544.md; where the two differ, that
-  plan wins (its 'Where the plan and the code disagree'; the demotion's reason at :1748 is restated there, item 4)."
+- :904 ("c3b only on a pool unchanged"): made true by section 4 here; no edit.
+- :1786 (the sketch heading): add one line under it: "Planned in full in poolunch-10544.md; where the two differ, that
+  plan wins (its 'Where the plan and the code disagree'; the demotion's reason at :1792 is restated there, item 4)."
+- :1845 and :1850 (the review log's round 1 W9 and C2 lines naming c3b): left as the record (N3 of plan round 3;
+  `grep -nw c3b .claude/plans/poolseal-10544.md` lists every line this section names, and these two, at 826deb601f).
 In `.claude/plans/poolup-10544.md`: :441-444 (Order of work d) stay true ("d comes after c3b"; "c3b only on a pool
 unchanged"); no edit.
 In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4 and the block's structure; no edit
@@ -509,9 +617,10 @@ In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4
 ## Steps in order (files and functions)
 
 1. engine/backupsnapshot.js `poolInputProblem`: the lastSealed refusal off, the hand-over sentence (section 3).
-2. engine/backupsnapshot.js, a new module-level `poolStatWrites(table, state, listed)` with c3a's :1695-1704 body,
-   never :1694's setManifestNames nor :1693's `try` or :1705's catch (section 4); `snapshotInner`'s step 12 calls it
-   after its own setManifestNames, inside its own try (section 4).
+2. engine/backupsnapshot.js, a new module-level `poolStatWrites(table, state, listed)` with c3a's :1701-1710 body,
+   never :1697's flag, :1698's `try`, :1699's setManifestNames, :1700's `after-manifest-names` seam or :1711's catch
+   (section 4); `snapshotInner`'s step 12 calls it on the line after the seam, inside its own try, so setManifestNames,
+   the seam and the call stay three lines in that order (section 4 quotes them).
 3. engine/backupsnapshot.js `poolContentHash`: the period added, and its comment (section 2a). `snapshotInner`: step 3b
    (section 2); step 6 takes `namingKeyId: poolKeyId` and its hash line goes.
 4. engine/backupsnapshot.js `poolAnswer`: `moveAll` exempts `unchanged` (section 5).
@@ -526,10 +635,12 @@ In `.claude/plans/poolmode-10544.md`: :46-50's order premise is discharged by U4
 
 ## Merge order
 
-c3a3 adds `deps.memoryAt` sites in the same manifest block (after-stringify and after-post inside the pool phase,
-poolseal-10544.md section 8), so c3b and c3a3 touch adjacent lines. Whichever merges second rebases and re-runs both pool
-files; c3b's step 3b is between steps 3 and 4 and adds no seam, so no memoryAt point moves relative to the stringify,
-post or seal it measures. c3a3's M2 figures are taken on runs given no lastSealed, so c3b does not change them.
+c3a3 (#12135) is merged: it is on origin/main at fc5b046d91, and this branch is rebased onto it (HEAD 826deb601f). c3b
+goes second. It keeps c3a3's seams as they are (the `after-manifest-names` seam inside step 12's try, straight after
+setManifestNames, section 4), adds no seam, and changes no M2 check; step 3b sits between steps 3 and 4, so no memoryAt
+point moves relative to the stringify, post, ask, batches or names it reads. c3a3's M2 figures were taken on runs
+given no lastSealed, so c3b does not change them. If main moves again before c3b's PR, the branch rebases and re-runs
+both pool files, M2 included.
 
 ## Where the plan and the code disagree, and the call
 
@@ -554,11 +665,11 @@ post or seal it measures. c3a3's M2 figures are taken on runs given no lastSeale
    Rejected: also requiring `pendingDem` empty, which would make every unchanged run with one stale cache entry seal a
    new manifest and spend a grant for nothing.
    The REASON for the demotion term is restated (plan round 1 W1). The sketch's reason, "the earlier manifest named an
-   object the relay did not keep" (poolseal-10544.md :1748), does not hold as a reason: by item 8 a missing object
+   object the relay did not keep" (poolseal-10544.md :1792), does not hold as a reason: by item 8 a missing object
    that the walk re-stores leaves the earlier manifest whole, and a demoted name that reaches step 3b was re-stored
-   too (step 2 proves every name in `stored` at its own key and the floor, :1456-1466). The term is kept as P4's
+   too (step 2 proves every name in `stored` at its own key and the floor, :1460-1470). The term is kept as P4's
    bookkeeping rule instead: "a pool run's write drops `sealed` whenever a name of the run was demoted for any
-   reason" (poolup-10544.md :26-27, and Review 31, :526-527). Slice d's state write obeys that rule, so an unchanged
+   reason" (poolup-10544.md :26-27, and Review 31, :534-535). Slice d's state write obeys that rule, so an unchanged
    answer with a demotion would leave the period with no `sealed` and the next run would seal the same manifest
    anyway; sealing now spends the same one manifest a run earlier and leaves `sealed` naming the newest manifest. A
    demotion is also the one case where the relay contradicted a proof this table RECORDED, and the new list
@@ -585,16 +696,16 @@ post or seal it measures. c3a3's M2 figures are taken on runs given no lastSeale
    unchanged by c3b and out of its scope (section 2). It is not a demotion from PROVED,
    so `demotedNames` stays empty, the hash matches, and the run answers unchanged. **The call: unchanged is still
    correct there, and no seal is forced.** The evidence, each part read, not assumed:
-   - What the manifest names. Each name by its pool key only: step 6 builds `objects[n] = stored[n].key` (:1630-1631),
-     and step 2's source, the walk's check, admits only `got.key === poolKeyOf(ctx, it.name)` (:1461), where
+   - What the manifest names. Each name by its pool key only: step 6 builds `objects[n] = stored[n].key` (:1634-1635),
+     and step 2's source, the walk's check, admits only `got.key === poolKeyOf(ctx, it.name)` (:1465), where
      poolKeyOf is `${org}/${member}/${epoch}/pool/${name}` (:188), a function of the context and the name alone. The
-     hash covers names, never seals (:975-978). So the earlier manifest names the very key the re-PUT writes.
+     hash covers names, never seals (:979-982). So the earlier manifest names the very key the re-PUT writes.
    - What a restore needs. Restore opens a chunk only through openVerifiedChunk (backupformat.js:184-187): it decrypts
      the object under its name and proves the plaintext matches the name under the manifest's naming key. Seals are
      randomized (parent :129-132: "each seal is randomized ... and any earlier one may be the object S3 holds"), so
      any seal of the same chunk restores; the re-PUT's seal is as good as the lost one.
    - What lock the re-PUT gets. Its grant's lock, and the walk admits it only at `lockedUntilMs >= ctxManifestLock`
-     (:1461); ctxManifestLock is manifestLockAt(the context's period) (:1055, :256), one value for every run in a
+     (:1465); ctxManifestLock is manifestLockAt(the context's period) (:1059, :256), one value for every run in a
      period, and a matching lastSealed is the same period's hash because the hash covers the period (section 2a; plan
      round 2 W1 found the earlier reason wrong: backuprun.js:270 keys lastSealed on `askedFor`, which is
      `${k.epoch}:${memberKeyId}`, :240, and names no period; what makes `p.sealed` this period's today is that `p` is
@@ -622,7 +733,7 @@ post or seal it measures. c3a3's M2 figures are taken on runs given no lastSeale
    Premise the call rests on: that the relay records a manifest's pool list by key and that a grant moves that key's
    row forward (read from the relay's code at 9bf1829922, not measured against a deployed relay); stated as the
    weakest premise's third part.
-9. **The pool hash and the period (plan round 2 W1; the owner's call).** The code: poolContentHash (:975-978) covers
+9. **The pool hash and the period (plan round 2 W1; the owner's call).** The code: poolContentHash (:979-982) covers
    no period, and the pool naming key lasts an epoch, so an unchanged tree hashes the same every week and last week's
    hash would answer unchanged this week. The sketch and c3a2 are silent (c3a2 compared the pool hash with nothing).
    **The call: add `String(ctx.period)` to poolContentHash in this PR** (section 2a), with U8 and C1's period variant
@@ -653,7 +764,7 @@ post or seal it measures. c3a3's M2 figures are taken on runs given no lastSeale
   before the manifest phase (section 2). It is c2a's walk rule, merged and pinned by backuppoolwalk-10544.test.js
   :147-159; c3b neither reaches nor changes it.
 - A shape check on lastSealed (section 3).
-- The memory seams and M2 (c3a3).
+- The memory seams and M2 (c3a3, merged; c3b keeps them as they are, section 4).
 
 ## Weakest premise
 
