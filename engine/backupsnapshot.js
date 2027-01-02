@@ -818,7 +818,7 @@ function upperBound(f, maxFile) {
  *   { ok: true, unchanged: true, sealedHash, files, skipped, skippedList, uploaded, reused, added, bucket } (no manifestKey:
  *   nothing was sealed or granted). A hand-over always seals. In pool mode the hash is the pool hash (poolContentHash,
  *   which covers the period, so a hash from another period never matches) and the answer also carries
- *   `pool` { end: 'unchanged', ... } (kosmos#10544 c3b); a run with a demoted name always seals.
+ *   `pool` { end: 'unchanged', ... } (kosmos#10544 c3b); a run with a demoted name never answers unchanged.
  *     poolNamingKey (kosmos#10544) the chunk pool's epoch naming key (32 bytes): in a weekly run each chunk's pool name
  *                  is computed beside its weekly name and answered as poolNames (and named in the stat entries); in
  *                  pool mode it is the only name a chunk gets.
@@ -1645,8 +1645,11 @@ async function snapshotInner(input, deps, added, state, fail) {
     // 3b. kosmos#10544 c3b (plan poolunch-10544 sections 1 and 2): the pool hash, once, and the unchanged answer when it
     //     equals input.lastSealed and no name was demoted. After steps 2 and 3 (every name stored, the manifest could
     //     exist) and before steps 4 and 5: it spends nothing and needs no bucket (the key id in the hash covers it).
+    //     The four hashed fields are one object, which step 6's manifest is built from, so the hash and the sealed
+    //     manifest cannot disagree (code round 1 W3).
     const poolKeyId = namingKeyIdOf(poolNamingKey);
-    const poolHash = poolContentHash(ctx, memberPk, poolKeyId, { files, redacted, skipped, skippedNotListed: skippedExtra });
+    const hashed = { files, redacted, skipped, skippedNotListed: skippedExtra };
+    const poolHash = poolContentHash(ctx, memberPk, poolKeyId, hashed);
     const last = input.lastSealed;   // read once
     if (typeof last === 'string' && last === poolHash && state.pool.demotedNames.size === 0) {
       let statsWritten = true;
@@ -1669,8 +1672,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     // 6. The manifest (P1): the weekly shape with the pool naming key and pool keys only; nothing from the index.
     let poolObjects = {};
     for (const n of poolList) poolObjects[n] = stored[n].key;
-    let pm = { format: FORMAT, takenAt: new Date(t).toISOString(), namingKeyId: poolKeyId, namingKey: poolNamingKey.toString('base64'),
-      files, objects: poolObjects, redacted, skipped, skippedNotListed: skippedExtra };
+    let pm = Object.assign({ format: FORMAT, takenAt: new Date(t).toISOString(), namingKeyId: poolKeyId, namingKey: poolNamingKey.toString('base64'),
+      objects: poolObjects }, hashed);   // step 3b's hashed fields, the same object (code round 1 W3)
     if (proofKey !== undefined) pm.memberProof = memberProof(proofKey, ctx, crypto.createPublicKey(deviceKey));
     // 7. Sealed as the weekly one is, then the manifest, its objects and the files released (the count kept).
     let poolSealedHere = null;
