@@ -5,7 +5,8 @@ ccb15b3dd7, with c3a1, c3a2, c3a3 and c3b merged. Every file:line below is at th
 cited. Written 2027-01-02 (05:28 CST). Review round 1 folded 2027-01-02 (05:44 CST): section 11. Review round 2
 folded 2027-01-02 (05:58 CST): section 12. Review round 3 folded 2027-01-02 (06:08 CST): section 13. Review round 4
 folded 2027-01-02 (06:23 CST): section 14. Review round 5 folded 2027-01-02 (06:31 CST): section 15. Review round 6
-folded 2027-01-02 (06:45 CST): section 16. Review round 7 folded 2027-01-02 (06:52 CST): section 17.
+folded 2027-01-02 (06:45 CST): section 16. Review round 7 folded 2027-01-02 (06:52 CST): section 17. Review round 8
+folded 2027-01-02 (07:05 CST): section 18.
 
 ## 0. The call in one paragraph
 
@@ -23,7 +24,7 @@ it is d4, and only d4 may open the gate.
 | slice | what | why apart |
 |---|---|---|
 | **d1** (this plan) | the pool run and its weekly fall-through in backuprun, section 2a to 2e, every ending's state write, compaction at a successful end, the answer the caller sees; pool mode reachable only through a test seam (memory gate closed) | the one coherent unit that can be tested end to end through backuprun with the real takeSnapshot |
-| d2 | the stat cache writes of WEEKLY runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190: advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught), INCLUDING THE TABLE COMPACTION AFTER EACH WEEKLY RECORD, a fall-through's weekly take included: it is what bounds the table's journal between successful pool runs (D12); stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest COUNTER's undercount under replays (poolseal :302-305, section 12 W2) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
+| d2 | the stat cache writes of WEEKLY runs with the switch on (parent section 1, STAT CACHE, :152-171 and :179-190: advisory, after the final state write, the WEEKLY-TABLE mark, entry building caught), INCLUDING THE TABLE COMPACTION AFTER EACH WEEKLY RECORD, a fall-through's weekly take included: it is what bounds the table's journal between successful pool runs (D12); A WEEKLY RUN SKIPS ITS TABLE STEP WHILE `rotationOwed` IS SET (review 8 W1: the table is owed a rotation, so a weekly load of it only repeats a load the next 2d replaces; the parent's weekly skip list, poolup :185-187, names missing, header mismatch and UNKNOWN, and d2 adds `rotationOwed` to it); stat entry pruning by the run's listing (`keepPaths`); the seal cap HEAD pass (parent :194-197); the manifest COUNTER's undercount under replays (poolseal :302-305, section 12 W2) | touches the weekly path's final write, which d1 leaves byte for byte as it is; needs the listing, which backuprun does not hold today |
 | d3 | the fill pass (parent 2f, :307-334): the second probe, the fill-done mark, the residual test, a fill budget from `allowance`; parseExtend gains `allowance` (backupupload.js:789-790 parses only `remaining`); storedMatches' excuse (engine.reachable.test.js:28) resolved | needs d2's weekly entries to ever start (parent :160-162), and a relay field no Mac code reads yet |
 | d4 | the memory gate (section 6 below): part (i) and part (ii) measured as the gate defines them, the work that brings both under 1 GiB, and the one-line change that opens the gate | the only slice allowed to turn pool mode on; its figures are its evidence |
 
@@ -61,7 +62,7 @@ backuprun (weakest premise D1).
 | worst case counts every extendNames name once, on top of 2e's per-file figure | poolmode :730-735 | d1 (section 4.6) |
 | a write that left the pool block out (`poolLeftOut`): the run drops its in-memory block and passes NO poolNamingKey for the rest of the run | poolup :238-242; backupstate.js:487-488 ("that half is backuprun's, slice d") | d1, whenever `poolOn(deps)`, the gate open or CLOSED (section 3's second exception, check S13's no-seam arm; review 6 W2) |
 | compaction "in a pool run or a fill every 5 minutes and at the end" | poolup :126-127 | the 5-minute timer in a POOL RUN is DROPPED from d (no slice of d owns it; D4): a pool run compacts at its successful end only (4.8), and d1's PR edits the parent's sentence to say so. The FILL's compaction times are d3's, with the fill (review 6 W3) |
-| the table's journal bounded between successful pool runs (a fall-through journals its extend pass's `p` lines, backuppoolextend.js:242, and never compacts, 4.8) | poolup :126-128 and :180-183 (a weekly run compacts only after its record); review 7 W1 | d2 bounds it in normal use (section 1's d2 row); d1 makes `toolarge` at 2d's load a rotationOwed source, so a table already past the limit heals with one fresh table (4.4, D12, check S11's `toolarge` arm); d1's PR edits the parent's list at :118-121 to add it, in the same edit as D11's `mismatch` |
+| the table's journal bounded between successful pool runs (a fall-through journals its extend pass's `p` lines, backuppoolextend.js:242, and never compacts, 4.8) | poolup :126-128 and :180-183 (a weekly run compacts only after its record); review 7 W1 | d2 bounds it in normal use (section 1's d2 row); d1 CAPS every 2d load at `POOL_TABLE_LOAD_MAX` bytes, checked from the file's size before the read (review 8 W1), and makes `toolarge` at 2d's load, the cap's included, a rotationOwed source, so a table past the cap heals with one fresh table (4.4, D12, checks S11's `toolarge` and cap arms and S20); d4 sets the cap's figure and measures a load at it (section 6 step 2); d1's PR edits the parent's list at :118-121 to add it, in the same edit as D11's `mismatch` |
 | the weekly run at 500,000 files, measured rather than scaled (about 645 MiB scaled; the pool's "about 320 MiB" extra over it rests on that figure) | poolmode :1711, :1792-1793 | d4 (section 6's method, step 5), measured in the same harness and on the same trees as part (i) (review 6 W4) |
 | the discounted pre-check (pool only removes cost from today's pre-check) | poolmode :585-594, :724-727 | DROPPED from d (no slice of d owns it): c2c's undiscounted pre-check stands (poolmode D2), and d1's PR edits parent 2e's "the pool only REMOVES cost from it" sentence (poolup :280-283) to say so, in the same edit as the 8 bounds (section 4.6) |
 | chargedPeriod handled before the fallback re-reads | poolseal :825-830 (D5) | d1 (section 4.9; check S19, its charged arm) |
@@ -123,6 +124,18 @@ not a SCAN_RULES module and backupsnapshot does not require it, so the fresh-pro
 d1 edits engine/backupsnapshot.js (the five exports, 4.6), and `backupsnapshot` is in SCAN_RULES_MODULES
 (sourcehash.js:18), so scanRulesHash moves and every stat entry written before d1 reads as unpredicted once. Harmless
 today: no production run writes stat entries, and no test pins the hash value.
+
+d1 ALSO EDITS `engine/backuppooltable.js` (review 8 W1), a c3 file, named in d1's PR for that reason: loadTable gains
+an optional `opts.maxBytes` (4.4, "The byte cap"), and its doc line (backuppooltable.js:42) gains it. backuppooltable
+is not in SCAN_RULES_MODULES (sourcehash.js:18), so the source hash does not move for it. THE EXISTING TABLE TESTS STAY
+GREEN, and why: every caller today passes no `maxBytes` (the only production caller is d1's 2d; every test call,
+backuppooltable-10544.test.js, backuppoolcap-10544.test.js, backuppoolextend-10544.test.js and
+backuppoollist-10544.test.js, passes none or only `{ deadlineMs, now }`), and an absent or non-finite `maxBytes` reads
+as Infinity, exactly as an absent `deadlineMs` does (:774), so the size test is never true on their paths. The one
+other change, `toolarge` added to the codes the catch at :786 re-throws as they are, changes no existing path: before
+d1 nothing inside that try throws a coded `toolarge` (ERR_FS_FILE_TOO_LARGE is converted by the next line, :787, in
+the same catch). The full table suites run unchanged in `yarn test:pre-pr`, and S20's new arms sit in
+backuppooltable-10544.test.js beside them.
 
 Who calls what (review 1 N2): backuprun makes every STATE write, and the module makes none. The table FILE calls
 (`readHeader`, `reading`, `startTable`, `loadTable`, and `table.compact`) are made by backuprun, through one seam:
@@ -239,7 +252,11 @@ place to record the ending.
   - pool-off for a day (`poolOffUntil = now + DAY`, in one state write, caught; the run then goes on weekly): the extend
     refusal code `backup_pool_off`; the tunnel's exact text `does not sign POST "/v1/org/backup/extend"`; a 404 with no
     `backup_off` code; the same three for the pool-head route (its route string in place of /extend), and its 409
-    `read_needs_escrowd`; an extend answer with `remaining` null or either count null (D9).
+    `read_needs_escrowd`; an extend answer with `remaining` null or either count null (D9). "remaining null" covers a
+    MALFORMED `remaining` too (review 8 N3): remainingOf (backupupload.js:631-635) answers null for an absent one and
+    for one that is not an object, or whose count is not null or a non-negative safe integer, so the probe cannot
+    tell them apart, and a relay that sends a bad `remaining` turns the pool off for a day, never "a parse failure"
+    below (D9).
   - otherEpoch on the extend answer (parseExtend :750-751): weekly this run, no mark, no pool-off; the weekly run meets
     today's otherEpoch itself (parent :260-261, :212-213).
   - anything else (no status, `replayed` twice, any other refusal or a parse failure): weekly this run, no mark
@@ -275,7 +292,8 @@ one, so S12's per-catch mutants are separate mutants; a throw after the run mark
    - MOVED, FRESH, STRAY: `startTable` (:755-770), then `tableKeyId = namingKeyId(block.namingKey)` in one state write
      (file first, then the key, parent :105-112). The table startTable answers is the one the run uses.
    - ADOPT: `tableKeyId` set (one write), then `loadTable` as MATCH.
-   - MATCH: `loadTable` (:772-824) given `{ deadlineMs: t2d + 5 minutes, now }`, the same `now` (review 3 W5). Both
+   - MATCH: `loadTable` (:772-824) given `{ deadlineMs: t2d + 5 minutes, now, maxBytes }`, the same `now` (review 3
+     W5), and `maxBytes` the byte cap below (review 8 W1). Both
      calls default their clock to Date.now (:197, :773) and check the deadline against it (within(), :159-169, and
      loadTable's re-check, :791), so a deadline taken from deps.now and checked against Date.now would be judged on
      another clock. startTable takes no deadline (:755).
@@ -283,12 +301,45 @@ one, so S12's per-catch mutants are separate mutants; a throw after the run mark
    the weekly mark (parent :118-121). A load that throws `mismatch` (backuppooltable.js:805) does the same: a header
    that changed between the reading and the load is a MISMATCH the next 2d must act on. This source is a recorded
    departure from the parent's "whole list" (D11, with its parent edit; review 6 N2). A load that throws `toolarge`
-   (the file past one string or one read, backuppooltable.js:787, :798) sets it too (review 7 W1, D12, a second
-   departure in the same parent edit): no load of that file can ever succeed, so without it no compaction and no
-   rotation would ever run again and the pool would stay off on that Mac for good. `io` and `deadline` record
+   (the file past the byte cap below, or past one string or one read, backuppooltable.js:787, :798) sets it too
+   (review 7 W1, D12, a second departure in the same parent edit): no load of that file can ever succeed, so without
+   it no compaction and no rotation would ever run again and the pool would stay off on that Mac for good. `io` and `deadline` record
    `weekly: 'failure'` and owe nothing (a read error discards nothing, parent :119-120). So `corrupt`, `mismatch`
    and `toolarge` set rotationOwed, and the other two do not (review 5 N5). A load that throws anything uncoded (a
    TypeError) is handled as `io`.
+
+THE BYTE CAP (review 8 W1, D12). loadTable reads the whole file into one Buffer (:784) and then one string and its
+split lines (:798) before it drops the Buffer (:799), so a load holds about twice the file's size at its peak, before
+the board's own heap and before the walk. Without a cap, `toolarge` comes only from ERR_FS_FILE_TOO_LARGE (:787, past
+2 GiB) or V8's string limit (:798, about 512 MiB on a 64-bit build), so every 2d load on the way there is a peak no
+gate measured. So:
+- loadTable gains `opts.maxBytes`, a positive safe integer; absent or anything else reads as Infinity. It is checked
+  against `st.size` from the lstat loadTable already makes (:781), BEFORE the readFile at :784, and a file over it
+  throws `coded('toolarge', 'the name table is past its load cap')`. The throw sits inside the try at :779-789, so
+  `toolarge` is added to the codes the catch at :786 re-throws as they are (else it would read as `io`). After the
+  read, `buf.length` is checked against the same cap too, so the cap bounds what was READ, not only what lstat saw:
+  nothing appends to the file between the two (no table is open on the path during a load, and refuseUnsettled, :776,
+  refuses an unsettled one), so this second check is a backstop that costs one comparison.
+- `POOL_TABLE_LOAD_MAX`, a constant in the new module (exported for the checks), is what backuprun passes at 2d, and
+  only at 2d: no other caller passes a cap. A test seam `deps.poolTableLoadMax` (a positive safe integer), documented
+  with the other pool deps (backuprun.js:43-44) and passed by no production caller, replaces it (S11's cap arm).
+- D1'S FIGURE: 256 MiB (268,435,456). Half V8's string limit, so the cap, not the string step, is what fires on every
+  64-bit build; a load at it holds about 512 MiB. The gate is closed in d1, so the figure acts on no real Mac. Not
+  measured: it is a ceiling chosen below the limits, and d4 replaces it.
+- D4 SETS THE REAL FIGURE (section 6 step 2), between two bounds: ABOVE a freshly compacted table at the largest tree
+  d4 admits, with room for several periods of fall-through growth (a cap below a compacted table would rotate at every
+  2d, and the 28-day breaker would then turn the pool off, costing pool runs, never a backup); and LOW ENOUGH that a 2d
+  load at the cap, measured, keeps the pool run under the gate and inside the load's 5-minute deadline.
+- WHAT THIS BOUNDS: every 2d load's size, so its memory, whatever the heap limit. A file over the cap rotates as D12
+  designs, deterministically, at the cap rather than at whichever of the heap, the deadline or the string limit comes
+  first.
+- THE PERSISTENT `deadline` CASE, BOUNDED BY THE CAP, NOT BY A COUNTER. A 2d load that ends `deadline` marks the
+  period `failure`, so 4.2 refuses every later pool run of that period: at most ONE load per period, of at most the cap.
+  It also runs no pool take, so no extend pass journals anything: a Mac whose loads keep missing the deadline does not
+  grow the file (only d2's weekly compaction touches it, which only shrinks it). And d4 measures a load AT the cap
+  inside the deadline (section 6 step 2), so a file under the cap that still misses it means a Mac far slower than
+  d4's, where the cost is one bounded load a period and a weekly backup every period: the pool is off on that Mac,
+  silently (D7), and no backup is lost. Stated as a residual, not rotated (D12).
 
 ### 4.5 The pool input
 
@@ -414,7 +465,13 @@ with the answer's withRun (backupstate.js:537-572) in the SAME state write, so a
 
 THE BUCKET RULE, on every row that does not rotate (every row but `rotate` and `moved: 'bucket'`, precheck included):
 the block's `bucket` is set from `answer.pool.bucketPrefix` when the block's is null and the answer's is a non-empty
-string; otherwise it is left as it is (review 1 W3). The answer carries the prefix on every pool ending
+string OF AT MOST 1,024 CHARACTERS, the state file's own test (POOL_CLEAN.bucket, backupstate.js:275); otherwise it is
+left as it is (review 1 W3; the length, review 8 N1). Without the length test, a relay-chosen prefix
+(`${url.host}${path}`, backupupload.js:313) over 1,024 would be copied, and every write runs poolFieldsForWrite
+(backupstate.js:311-323), which turns a field that does not validate into null plus `rotationOwed: true` (:305, :307):
+the next 2d would rotate, the next answer would be learned again, and the Mac would rotate and re-send every
+breaker window for good. The module names 1,024 beside a comment citing :275, and S10's round trip through the real
+write (S9's N2 rule) is what catches the two drifting apart. The answer carries the prefix on every pool ending
 (backupsnapshot.js:253), and the snapshot learns it from the first pass or walk answer with a URL (:1284, :1465). So
 a `choice`, `regate`, `budget`, transient or abandon ending after a batch named bucket B records B. The next run then
 passes `{ prefix: B }`, and a relay that answers with bucket C is seen as a bucket change (parent :60-61). A null
@@ -454,10 +511,18 @@ bound it, and d1 relies on both:
   :180-183), and a fall-through IS a weekly run, so every fall-through's weekly take compacts the journal the pool
   run grew (section 1's d2 row). d4 opens the gate only after d2 (section 1's order), so no real Mac runs pool mode
   without it.
-- PAST THE LIMIT, d1: a load that throws `toolarge` sets rotationOwed (4.4), so the next 2d (in the next period: this one is marked `failure`) rotates, the one after it
-  reads MOVED and startTable replaces the file with an empty table. A weekly run never rotates (poolup :185-187), so
-  d2's own compaction meets a file already over the limit only as a caught failure, and it is the pool run's 2d that
-  heals it.
+- PAST THE CAP, d1: every 2d load is capped at `POOL_TABLE_LOAD_MAX` bytes, checked from the file's size before the
+  read (4.4, "The byte cap"; review 8 W1), and a load that throws `toolarge` (the cap's, or the string limit's) sets
+  rotationOwed (4.4), so the next 2d (in the next period: this one is marked `failure`) rotates, the one after it
+  reads MOVED and startTable replaces the file with an empty table. A weekly run never rotates (poolup :185-187), and
+  while `rotationOwed` is set it skips its table step (section 1's d2 row), so it never loads a file the next 2d
+  replaces; it is the pool run's 2d that heals it.
+- WHEN d2's COMPACTION KEEPS FAILING (review 8 W1: it is caught and advisory, poolup :175-187), the cap is the only
+  bound, and D12's rotation recurs each time the journal regrows past it. At d1's 256 MiB and the reviewer's
+  unmeasured 47 MiB a period at j1, that is about five periods from empty to the cap, so two rotations fall inside
+  the breaker's 8 periods and the 28-day breaker turns the pool off; with slower growth, each recurrence costs two
+  pool-less periods and one full re-send. Pool runs lost, never a backup. d4's figure sets how often (section 6 step
+  2).
 A compaction that throws `toolarge` at a successful end (its body too large to join, :665) stays caught and owes
 nothing (D4): the file it failed to replace is the journal this run just loaded, which the next run loads too.
 
@@ -502,6 +567,20 @@ nothing (D4): the file it failed to replace is the journal this run just loaded,
   stored is unnamed. The write is caught: a failure of THIS write (new label only) answers as :229-232 does
   (`unwritable`, no take). Then the cap
   re-check and the take.
+- THE POOL RUN'S MEMORY IS RELEASED BEFORE THE FALLBACK'S TAKE (review 8 W2). The pool run's loaded table (its names
+  Map, proofs, seals and stat entries) and the pool answer's top-level `statEntries` (in POOL_TOP_KEYS,
+  backupsnapshot.js:156, so a fall-through answer can carry every walked file's entry) are dead once the fall-through
+  write is made: nothing after it reads them (no compaction on a fall-through, 4.8). Without a rule they stay
+  reachable across the fallback, through the table local, the pool input object and the bookkeeping's `result`, so
+  the fallback's peak would be the pool run's table plus the weekly take. The rule: after the fall-through write and
+  before the re-read, backuprun sets its table local and its pool-input local to null, and replaces the pool answer it
+  still holds with the two fields it reads after that point, `{ end: answer.pool.end, grantedPeriod:
+  answer.pool.grantedPeriod }` (the fallback's period, above). No closure, deps object or `ref` field keeps any of the
+  three: the `deps.poolTable` wrapper and the pool take's deps are built per call, and the fallback's snapshotDeps
+  (backuprun.js:192-197) never sees them. Check: S21 (a WeakRef on the table and on the answer's `statEntries`,
+  observed released inside the fallback's take after a forced gc), with a mutant. If d2 later reuses the pool run's
+  table for the fallback's weekly compaction, that reuse holds it across the take, and d2 re-measures section 6 step
+  5 with it held.
 - RE-READING AFTER ANY POOL WRITE (review 1 W1, W2): after the fall-through write, and after every `{ weekly: true }`
   answer that made a state write (4.1), snapshotStep sets, before today's take:
   - `p = forPeriod(ref.state, label, ...)` (backupstate.js:492-503);
@@ -590,6 +669,14 @@ scratch folder, never the repo):
      the budget raised, as M2's (c) was: a primed run writes the table to disk and compacts it, and the measured run's
      table is read back with the real loadTable, so the load is from disk. The figure is labelled "past the real
      budget", as M2 labelled its own.
+   - THE CAP (review 8 W1; 4.4, "The byte cap"): d4 sets `POOL_TABLE_LOAD_MAX`'s figure and measures it as part of the
+     gate. On part (ii)'s trees, a table file of exactly `POOL_TABLE_LOAD_MAX` bytes (a compacted table with
+     fall-through `p` lines appended, as the journal grows in use) is loaded at 2d through backuprun, and the run is
+     read as part (ii) is, with the same readings, plus the load's own peak (the sampler of step 3, from loadTable's
+     call to its answer) and its wall time. The figure passes when the run stays under 1,024 MiB and the load finishes
+     inside a fifth of its 5-minute deadline. d4 also records the size of a freshly compacted table at the largest
+     tree it admits, and the figure must be above it with room for several periods of growth (4.4). A figure that
+     cannot meet both bounds is a finding for d4's plan, not a reason to keep d1's 256 MiB.
 3. Readings as M2's (heapUsed + external, each also stated; the two-gc retained readings; the synchronous no-gc peaks at
    the five memoryAt seams), PLUS an IN-FLIGHT reading: a sampler started at upload-before-ask and stopped at
    after-putManifest, reading process.memoryUsage() on a short timer (the PUT awaits the network, so timers run) and
@@ -610,6 +697,11 @@ scratch folder, never the repo):
    It is not the gate: the gate is absolute and reads the pool run alone. It is owed because the pool's "about 320
    MiB" extra over the weekly run rests on the scaled figure, and because a fall-through runs the weekly take in the
    same process right after the pool run, so d4 states both figures side by side. Recorded with the gate figure.
+   THE FALL-THROUGH CASE (review 8 W2): also measured, on part (ii)'s trees, the fallback's weekly take in the same
+   process right after a pool run that LOADED a table of part (ii)'s size and fell through (a `budget` ending, say),
+   through backuprun, with the readings above taken inside the fallback's take. It is measured as d1 ships it, the
+   table and the answer's `statEntries` released before the take (4.9), and S21's WeakRef probe is run in the same
+   harness first so the figure is known to be of the released case, not the held one.
 
 **How d4 may meet it** (candidates, none measured; d4 picks and measures):
 - Part (ii): hand fetch a body it does not copy three times (a ReadableStream over the sealed bytes rather than a
@@ -651,7 +743,8 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   plain string: red (the snapshot ends `input`, poolInputProblem :215); 5 minutes in place of 10 in the deadline: red
   (the exact figure).
 - **S3 Probe outcomes, one arm each.** backup_pool_off, the tunnel text, a 404 with no code, the pool-head's 409
-  read_needs_escrowd, remaining absent, remaining with bytes null: poolOffUntil = now + DAY, no run mark, one take
+  read_needs_escrowd, remaining absent, remaining with bytes null, remaining MALFORMED (an objects count of -1, and
+  a bytes count that is a string; review 8 N3, D9): poolOffUntil = now + DAY, no run mark, one take
   WITHOUT pool. A transient (no status), replayed twice, another refusal: no poolOffUntil, no mark, one weekly take.
   otherEpoch: no mark, one weekly take. A probe period unlike the label: no mark of any kind. CONTROL ROUTE (parent,
   review 1 N7): the tunnel's refusal text naming ANOTHER route (`does not sign POST "/v1/org/backup/grant"`) on the
@@ -767,7 +860,15 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   difference below 8 x WEEK_MS, review 2 N5; each arm's premise asserts that difference for its seeded labels);
   `moved: 'epoch'` (no rotation, the key unchanged); `demoted: 1` on a fall-through, with `sealed` seeded and
   `manifestAsks: 0` in the stub answer, so withRun's own drops (a sent request, a stale index or another bucket, backupstate.js:561-566) cannot be
-  what deletes it (sealed deleted). Premise per arm: the stub answered that end (its call log). Mutants, one per row
+  what deletes it (sealed deleted). Premise per arm: the stub answered that end (its call log). EVERY ROW ROUND-TRIPS
+  (review 8 N2): in backuppoolswitch-10544.test.js, each row's `endedBlock` output (and `rotate`'s and
+  `consumeLeftover`'s, one row each) is written through the REAL writeStateAsync and read back through the real
+  readStateAsync, and the block read back deep-equals the one written, with `rotationOwed` as the row expects (null on
+  every row but one that sets it on purpose). poolFieldsForWrite turns any field that does not validate into null
+  plus `rotationOwed: true` (backupstate.js:305-307, :323), so an assertion on only the fields a row set can pass
+  while the write quietly owes a rotation. Premise: the file was written (its mtime moved) and read back from disk,
+  not from memory. Mutant: a row writing `weekly: 'failed'` (outside POOL_WEEKLY, backupstate.js:262): red,
+  rotationOwed true and `marks` null after the read. Mutants, one per row
   (review 1 W9):
   - each row that writes more than a failure mark (complete, unchanged, precheck, choice, access, breaker, poolOff,
     poolLists, rotate and `moved: 'bucket'`): that mapping swapped for failure-only. That row's arm goes red.
@@ -786,8 +887,12 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   period, poolfake-10544.js:123, :190). Both runs' probes are so stubbed. Premise: each stub answer carried the prefix
   stated; for the next-period arm, the next run's label differs from the first's and has no reason in the state file
   before it, and forEpoch kept the block (the same epoch and member key: the block's naming key is unchanged between
-  the runs), so the bucket was carried rather than re-learned. Mutants: the block's bucket copied from the answer unconditionally (the null arm red); the bucket recorded
-  only on complete (the three fall-through arms red).
+  the runs), so the bucket was carried rather than re-learned. LENGTH ARMS (review 8 N1): a complete answer with a
+  prefix of 1,025 characters over a null block bucket leaves the bucket null, and after the run's write and a read back
+  (S9's round trip) `rotationOwed` is null; one of exactly 1,024 characters is copied and reads back as written.
+  Premise: the two prefixes' lengths are 1,025 and 1,024 (asserted). Mutants: the block's bucket copied from the answer unconditionally (the null arm red); the bucket recorded
+  only on complete (the three fall-through arms red); no length test (the 1,025 arm red: rotationOwed true after the
+  read, the bucket null).
 - **S11 The readings at 2d.** Each reading prepared on disk: FRESH and STRAY and MOVED start a table (the file exists
   before tableKeyId is written: a wrapped startTable reads the state file and finds the OLD tableKeyId); ADOPT sets
   tableKeyId and loads; MATCH loads (the table handed to the take answers `peek` of a name the prepared file holds, and the file's bytes are unchanged before the take); MISSING, MISMATCH and rotationOwed rotate in one write (new naming key, runStarted
@@ -806,7 +911,21 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   at 2d: the state file's naming key differs from the one seeded, rotationOwed is null, and the table file's bytes are
   unchanged (no table made). Premise: the wrapper was called once in the first run and its log holds `toolarge`; the
   reading was MATCH (asserted directly first). Mutant: `toolarge` handled as `io` (red: no rotationOwed, and the next
-  run's naming key unchanged). The `io` arm above is its control: same harness, no rotationOwed. THE
+  run's naming key unchanged). The `io` arm above is its control: same harness, no rotationOwed. THE CAP ARM (review
+  8 W1), the `toolarge` arm's twin over a REAL file: a MATCH prepared on disk of N bytes (asserted by lstat), the real
+  loadTable through the default seam, and `deps.poolTableLoadMax` set to N - 1. After the run the state file has
+  rotationOwed true, `runStarted` null and the label `weekly: 'failure'`, and S3's stub take logged one call without
+  `pool`. BOUNDARY: the same file with `deps.poolTableLoadMax` N loads (the take logged WITH `pool`, a `weekly`
+  fall-through from S17's stub, and no rotationOwed). PRODUCTION FIGURE: with no `deps.poolTableLoadMax`, a wrapped
+  loadTable (passing through) logs `opts.maxBytes === POOL_TABLE_LOAD_MAX`, the module's export. Premise: the file's
+  size is N, the reading was MATCH (asserted directly first), and in the capped arm the wrapped `fs.promises.readFile`
+  was NOT called for the table file (S20's counter), so the cap, not a read, refused it. Mutants: the cap not passed
+  at 2d (the capped arm red: the file loads, the take has `pool`, no rotationOwed); the seam ignored in favour of the
+  constant (the capped arm red the same way); the cap passed only when the seam is set (the production arm red:
+  `opts.maxBytes` undefined). ROUND TRIP (review 8 N2): every S11 arm's final state is read back through the real readStateAsync, and
+  `rotationOwed` is asserted on the read-back block as the arm expects (true only in the corrupt, mismatch, toolarge
+  and cap arms; null in every rotating arm and every other), so no arm can pass on fields it set while the write owed
+  a rotation it did not. THE
   28-DAY BREAKER AT 2d (review 3 W1): `rotationOwed` set, with `rotations` seeded with a label 7 periods before the
   run's: the rotation's one write sets `poolOffUntil` to the run's now + 28 days; seeded 8 periods before, it leaves
   `poolOffUntil` as seeded (null). The same pair over a MISSING reading. The stubs and wrappers go through
@@ -988,13 +1107,39 @@ each has a MUTANT that must turn it red, recorded in `.claude/plans/poolswitch-1
   `p`, bypassing the shared function's chargedPeriod move: the charged arm goes red (the 2 are in the run's slot).
   The move run AFTER the fall-through write: the charged arm goes red too (the file the stub reads has the 2 in the
   run's slot, whatever memory holds afterwards).
+- **S20 loadTable's byte cap** (backuppooltable-10544.test.js; review 8 W1). A real table file of N bytes (asserted by
+  lstat), `fs.promises.readFile` wrapped to count calls for that path and pass through:
+  - `maxBytes: N - 1`: rejects coded `toolarge`, and the readFile counter is 0 (the cap is judged before the read).
+  - `maxBytes: N`: loads, with the names the file holds (the boundary).
+  - `maxBytes` absent, `null`, `0`, `-1`, `NaN` and `'5'`: each loads, as with no option (absent or anything but a
+    positive safe integer is Infinity), so today's callers are unchanged.
+  Premise: the file is N bytes and the no-option load succeeds on the same file (the control, so a refusal means the
+  cap). Mutants: the cap checked after the read (the N - 1 arm red: readFile counter 1); `toolarge` left out of the
+  catch's re-throw list at :786 (the N - 1 arm red: the code reads `io`); `>=` in place of `>` (the N arm red); a
+  non-number read as 0 (the `'5'` and `null` arms red).
+- **S21 The pool run's table and answer released before the fallback** (backuprun-poolswitch-10544.test.js; review 8
+  W2; 4.9). In a child process with `--expose-gc`, as backupsnapshot-poolmode2-10544.test.js runs its memory arm
+  (:572), so the forced gc reads one process and no other test's objects. A MATCH prepared on disk; a `deps.poolTable`
+  wrapper passing through to the real loadTable that keeps only a `WeakRef` to the table it answers; S3's stub take,
+  which answers the POOL take a `weekly` fall-through whose top-level `statEntries` is an array of 10,000 entries
+  (built by `poolAnswer`, so it sits where the real snapshot puts it), keeps only a `WeakRef` to that array and logs
+  only a flag per call, never the input. Inside the FALLBACK's take, before it answers: two gc calls with a turn
+  (setImmediate) between and after each (a WeakRef is held to the end of the job that made it), then both WeakRefs'
+  `deref()` must be undefined. CONTROL ARM, same harness: the wrapper also keeps a strong reference to the table, and
+  `deref()` answers the table, so the probe can see a held one. Premise: the pool take received the wrapped table
+  (its flag), the fallback ran (two calls logged, the second without `pool`), and the control arm's table was
+  observed held. Mutants: the table local not set to null (red: the table's WeakRef still derefs); the pool answer
+  kept whole in place of its two fields (red: the `statEntries` WeakRef still derefs). What this cannot see: a
+  reference held only by V8's own optimisation of a suspended frame would read as held, so a red here is checked by
+  hand before it is called a leak (section 18, weakest premise).
 
 Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 
 ## 8. Not in this slice
 
 - d2: weekly runs' stat cache writes with the switch on, the table compaction after each weekly record (a
-  fall-through's weekly take included; it bounds the journal in normal use, D12), the WEEKLY-TABLE mark, entry pruning by the listing
+  fall-through's weekly take included; it bounds the journal in normal use, D12), the weekly table step skipped while
+  `rotationOwed` is set (review 8 W1), the WEEKLY-TABLE mark, entry pruning by the listing
   (`keepPaths`), the seal cap HEAD pass and its rotationOwed (parent :194-197), sealCapFor's excuse, and counting
   replayed manifest deliveries into manifestAsks for both takes (the manifest COUNTER's undercount, section 2, W2 in
   section 12).
@@ -1054,7 +1199,7 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   or a fill every 5 minutes and at the end" to "in a pool run, at its successful end only (poolswitch D4); in a fill
   every 5 minutes and at the end (d3 decides)". What would change my mind: a measurement showing the journal of one
   pool run grows past what a load at the next 2d reads inside its 5-minute deadline. The journal BETWEEN successful
-  pool runs (fall-throughs never compact) is bounded by d2's weekly compaction and, past the string limit, by D12
+  pool runs (fall-throughs never compact) is bounded by d2's weekly compaction and, past the byte cap, by D12
   (4.8, "What bounds the journal"; review 7 W1).
 - **D5. The weekly fallback's cost reserves 8 manifest bounds, each at MAX_KEY_LEN, and its chunk grants once.**
   Rejected: 4 (parent :295-296): the relay charges a replayed manifest ask twice for the fallback too (poolseal
@@ -1086,6 +1231,11 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
 - **D9. A `remaining` with a null count is pool-off for a day.** Rejected: reading null as "no limit" (remainingOf's
   meaning, backupupload.js:629-635): the gate needs concrete counts (poolmode D11), and a relay with #1178 always sends
   both. Weakest premise: a relay that truly has no limit would never run the pool; it would say so by a number.
+  The same rule covers a MALFORMED `remaining` (review 8 N3): remainingOf answers null for one that is absent, not an
+  object, or has a count that is not null or a non-negative safe integer (backupupload.js:631-635), so a relay that
+  sends a bad `remaining` turns the pool off for a day, never "a parse failure: weekly this run" (4.3). Harmless
+  (pool runs lost for a day, never a backup); S3's malformed arm pins it, so its "remaining absent" arm is not read
+  as the only case.
 - **D10. precheck writes no weekly mark.** Rejected: marking failure (the weekly run refuses the same way, poolmode D2,
   so the mark would only make the next hour weekly for no reason). Weakest premise: that the pre-checks really are
   identical between the two runs; the fallback is not run, so a difference would not be seen.
@@ -1119,12 +1269,20 @@ Before the review loop, per Baron's rule: `yarn test:pre-pr`, then the loop.
   than its "fails to parse or validate"; the reason to owe is that, unlike a read error, it cannot pass on a retry.
   d1's PR adds it in the same parent edit as D11's `mismatch`: "a table load that throws toolarge (no later load can
   succeed; poolswitch D12)". Cost: one rotation, so one period re-sends every file and the rotation counts toward the
-  28-day breaker. Weakest premise: that a growing journal reaches `toolarge` before it reaches the heap limit or the
-  5-minute `deadline`. loadTable holds the Buffer, the string and the split lines at once (:784, :798-799), so a Mac near
-  the string limit can run out of heap first, which crashes the run (the run mark then marks the period `failure`
-  each period, never a backup), or pass the deadline every run, which owes nothing; either way D12 never fires, and
-  only d2's compaction bounds the file. What would change my mind: a measurement of the journal's weekly growth on a
-  fall-through at the part (ii) trees showing it cannot near either limit between two weekly compactions.
+  28-day breaker. REVISED IN REVIEW 8 (W1; section 18): `toolarge` now fires at a BYTE CAP, `POOL_TABLE_LOAD_MAX`,
+  checked from the file's size before loadTable reads it (4.4, "The byte cap"), not at V8's string limit. Round 7's
+  weakest premise was that the journal reaches `toolarge` before the heap limit or the deadline, and it was wrong
+  about the cost of losing that race: the engine runs backuprun in the BOARD process (backuptick.js:392 requires it
+  in-process, with no worker), so an out-of-memory crash at a load near the string limit takes Kosmos itself down, not
+  "the run"; no fallback runs in that tick, and the next tick consumes the run mark as `failure`, so every period
+  would cost one board crash and one missed hour. The cap removes the race: every 2d load is at most the cap, so its
+  memory is bounded whatever the heap, and a file over it rotates deterministically. The persistent-`deadline` case
+  is bounded by the same cap and not by a counter (4.4): one load a period of at most the cap, no growth while it
+  lasts, and d4 measures a load at the cap inside the deadline. Weakest premise now: that d4 can find a figure
+  between its two bounds (4.4: above a compacted table with growth room, below what keeps a load at it under the gate
+  and the deadline). What would change my mind: d4 measuring a compacted table at its largest admitted tree whose
+  size, with a few periods' growth, needs a cap whose load alone passes the gate; then the table's load itself must
+  change (a streamed parse), and that is d4's design, not a larger cap.
 
 ## 10. Weakest premises (the plan's own)
 
@@ -1396,3 +1554,50 @@ are true and folded; none is rejected.
   exemption (backupsnapshot.js:246), which moves `skippedList` and `skipped` (not in POOL_TOP_KEYS, :156) under
   `pool`, so noteRun writes no `skippedFiles`; the premise asserts the weekly note has `skippedFiles`. The mutant is
   in c3's code; it is there to show the comparison can fail, and that is stated.
+
+## 18. Round 8 calls
+
+Review round 8 (opus, blind, on 2728db00c9): 0 BLOCKER, 2 WARNING, 0 CONVENTION, 3 NIT. Every finding was read
+against the code at the cited lines before it was folded (backuppooltable.js:36-60 and :760-826, backupstate.js:260-330
+and :593, backupupload.js:631-635, backuprun.js:150-200 and :284-320, backuptick.js:390-393, sourcehash.js:18). All
+five are true and folded; none is rejected.
+- W1 (D12 fires only near the string limit): true. THE CALL: a BYTE CAP on every 2d load (4.4, "The byte cap").
+  loadTable gains `opts.maxBytes`, checked against the lstat size it already takes (:781) before the readFile at
+  :784, throwing `toolarge`, with `toolarge` added to the catch's re-throw list at :786; backuprun passes
+  `POOL_TABLE_LOAD_MAX` at 2d only. d1's figure is 256 MiB, unmeasured and acting on no real Mac (the gate is
+  closed); d4 sets the real figure between two bounds and measures a 2d load at it as part of the gate (section 6
+  step 2). D12's crash claim is corrected: an out-of-memory crash takes the board process down (backuptick.js:392
+  runs backuprun in-process), not "the run". d2's weekly runs skip their table step while `rotationOwed` is set
+  (section 1, 4.8, section 8). backuppooltable.js is named in d1's PR scope (section 4), with why the existing table
+  tests stay green (an absent cap is Infinity; the new re-throw code is thrown by nothing that exists). Checks: S11's
+  cap arm over a real file with its boundary, production-figure arm and three mutants, and S20 in the table's own
+  test file with four mutants. THE PERSISTENT-`deadline` CASE, bounded by the CAP, not by a counter. Why: a 2d load
+  that ends `deadline` marks the period `failure` (one load a period) and runs no pool take (no growth), so the cap
+  bounds both its memory and the file, and d4's timed load at the cap makes a persistent miss mean only a Mac far
+  slower than d4's; the cost is a weekly backup every period, never a lost one. REJECTED: counting consecutive
+  `deadline` misses in the block to set `rotationOwed`. It needs a new field in POOL_FIELDS (backupstate.js:261, a c
+  file), with its own cleaner, and by N1 and N2's own mechanism every new field is one more way for a bad value to
+  become a silent rotation; and rotating does not cure a slow Mac: the fresh table grows back to the size that missed
+  the deadline, so the counter would buy a full re-send every few periods in place of a pool that is simply off.
+  REJECTED: the reviewer's other option, stating the persistent-`deadline` case as an unbounded residual, because the
+  cap gives the bound for free.
+- W2 (the pool run's table held across the fallback): true. THE CALL: 4.9's new bullet. After the fall-through write
+  and before the re-read, backuprun nulls its table and pool-input locals and keeps only `{ end, grantedPeriod }` of
+  the pool answer, so the table and the answer's `statEntries` are unreachable during the fallback's take. PAST the
+  reviewer's "a memory rule, not a test": S21 observes the release, with WeakRefs and a forced gc in a child process
+  run with `--expose-gc` (the repo's own method, backupsnapshot-poolmode2-10544.test.js:572), a control arm that holds
+  the table and sees it held, and two mutants (the table local kept; the answer kept whole). d4's section 6 step 5
+  measures the fall-through case as shipped, released, with S21's probe run in the same harness first. If d2 reuses
+  the table for the fallback's compaction, d2 re-measures.
+- NITs, all true and folded: N1 (4.7's bucket rule copies only a prefix of at most 1,024 characters, the state
+  file's own test at backupstate.js:275; S10's length arms and mutant), N2 (S9's rows, `rotate` and `consumeLeftover`
+  round-trip through the real writeStateAsync and readStateAsync with a deep-equality assertion and a `weekly:
+  'failed'` mutant; every S11 arm asserts `rotationOwed` on the read-back state), N3 (D9 and 4.3 say a malformed
+  `remaining` is pool-off for a day; S3 gains a malformed arm).
+- WEAKEST PREMISE OF THIS FOLD: that d4 can find a cap figure between its two bounds. It must be above a freshly
+  compacted table at the largest tree d4 admits, with room for several periods of growth, or every 2d rotates and the
+  28-day breaker turns the pool off; and low enough that a load at it keeps the run under 1 GiB and inside the
+  deadline. Neither bound is measured: no table file size at j1 or j3 is on record. If the two cross, the load itself
+  must change (a streamed parse), which is d4's design. A second, smaller premise: that S21's WeakRef probe reads a
+  released table as released; V8 can keep a dead value reachable from a suspended async frame in ways no code can
+  see, so a red S21 is checked by hand before it is called a leak, and a green one is what d4's step 5 relies on.
