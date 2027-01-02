@@ -2683,3 +2683,6 @@ record (the call, what was rejected, the weakest premise) is Baron's poolswitch-
 - d1-11: S6's three "ref.state set before the write" mutants are one (writeKeep); S12's catches and S7's two
   compaction arms each run in one test.
 - d1-12: S9's staleIndex seed keys its index entry under the pair's owner (backupstate refuses any other key).
+- d1-13: S16 drives runJob through a real personal enroll, so engine/backuprun-poolswitch-10544.test.js joins
+  computerprint-5532.test.js's list of test files allowed a fake ioreg dump through `_testRunner`, as
+  personalbackup-7404.test.js did (found by pre-pr).
