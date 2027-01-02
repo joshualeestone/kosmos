@@ -93,8 +93,8 @@ const SHORT_YIELD_NAMES = 5000;    // a turn for the event loop every this many 
    backupsnapshot.js in kosmos#10544 c3a1 (plan poolseal-10544 section 6, read order step 1), so the walk's pass and the
    list's forced pass read one set and one function: backuppoollist.js cannot require backupsnapshot.js. */
 const POOL_PASS_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member']);
-// The ends sendPoolList answers: listEnd's (weekly, poolOff, member, abandon) and its forced pass's (access, moved,
-// budget). Read by its caller (plan poolseal-10544 section 6, "The caller's read").
+// The ends the pool list (backuppoollist.js) answers: its refusal classifier's (weekly, poolOff, member, abandon) and its
+// forced pass's (access, moved, budget). Read by the list's caller (plan poolseal-10544 section 6, "The caller's read").
 const POOL_LIST_ENDS = new Set(['weekly', 'access', 'moved', 'poolOff', 'budget', 'member', 'abandon']);
 const calleeEnd = (x, ends) => (x && typeof x.end === 'string' && ends.has(x.end) ? x.end : 'weekly');
 
