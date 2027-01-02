@@ -1447,8 +1447,9 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
     assert.equal(r4.statEntries.filter((e) => e.path === 'a/1.txt').length, 0, 'premise: no new entry for a/1.txt');
     assert.equal(t3.statOf('a/1.txt'), null, 'the changed file lost its entry');
     assert.deepEqual(t3.statOf('a/2.txt'), old2, 'the unchanged file kept its entry');
-    // An entry differing from the listing only in size, or only in ino, is dropped too (section 7; code round 2 N5).
-    for (const [label, field] of [['size', 'size'], ['ino', 'ino']]) {
+    // An entry differing from the listing in only one of size, mtimeNs, ctimeNs or ino is dropped too (section 7; code
+    // round 2 N5, round 4 W3: utimes above moves mtime and ctime together, so each is bumped alone here).
+    for (const [label, field] of [['size', 'size'], ['mtimeNs', 'mtimeNs'], ['ctimeNs', 'ctimeNs'], ['ino', 'ino']]) {
       const v = old2[field];
       const bumped = typeof v === 'number' ? v + 1 : String(BigInt(v) + 1n);
       t3.setStat(Object.assign({}, old2, { [field]: bumped }));
