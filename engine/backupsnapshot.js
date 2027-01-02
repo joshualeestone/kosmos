@@ -213,7 +213,7 @@ function poolInputProblem(input, p, deps, ctx) {
   const b = p.bucket;
   if (b !== null && !(b && typeof b === 'object' && typeof b.prefix === 'string' && b.prefix)) return 'the pool bucket is neither null nor { prefix }';
   if (input.poolNamingKey === undefined) return 'pool mode needs the pool naming key';
-  // The unchanged answer is c3's, and a hand-over is never pooled.
+  // The unchanged answer is c3b's (plan poolseal-10544), and a hand-over is never pooled.
   if (typeof input.lastSealed === 'string' || input.handover !== undefined) return 'pool mode takes no last sealed hash and no hand-over';
   const t = p.table;
   let tableOk = false;
@@ -864,8 +864,9 @@ function upperBound(f, maxFile) {
  * `added`; the real uploaders never throw.)
  * kosmos#10544 c2c, POOL MODE (plan poolmode-10544), when input.pool is given: { table, bucket: null | { prefix },
  * deadlineMs }, with deps.poolGate(view) and deps.poolRegate(view). It stores the pool names of every file through
- * storeBatch and writes no manifest (c3's): every answer is ok false with a `pool` field { end, because, fallThrough,
- * reason, bucketPrefix, charge, demoted, ... }. Nothing in production passes input.pool yet (slice d).
+ * storeBatch, then runs the manifest phase (below). Every answer but a complete one is ok false with a `pool` field
+ * { end, because, fallThrough, reason, bucketPrefix, charge, demoted, ... }. Nothing in production passes input.pool
+ * yet (slice d).
  *   A fail before the pool refusals (the roots, the keys, the context) keeps its own sentence at the top, end failed.
  *   The refusals keep their own sentence at the top, reason failure, end input: input.pool not an object (or not
  *     readable), its bucket neither null nor { prefix }, no poolNamingKey, a lastSealed or a hand-over given, no
@@ -874,9 +875,10 @@ function upperBound(f, maxFile) {
  *     reading). A first clock reading that is not usable keeps its own sentence too, end failed. bucketPrefix is
  *     null on all of them. The run's bucket is the given one, else the first a pass or storeBatch answer names; an ok
  *     storeBatch answer naming another ends moved (moved: bucket). Past them, every answer's `because` is POOL_FALL_BACK (its own sentence in pool.because)
- *     and every key but POOL_TOP_KEYS sits under pool, with one exception: a pre-check the weekly run would refuse the
+ *     and every key but POOL_TOP_KEYS sits under pool, with two exceptions: a pre-check the weekly run would refuse the
  *     same way (the index, the listing, the size checks) keeps its own sentence and flags at the top, with end
- *     precheck, fallThrough false and reason null.
+ *     precheck, fallThrough false and reason null; and the complete answer (the manifest phase, below) keeps a weekly
+ *     stored answer's keys at the top, with end complete.
  *   The deadline: the prediction ends predict past it, the gate is raced against what is left of it (end deadline),
  *     and the gate's answer is refused if the clock is past it when it arrives (end deadline).
  *   The gate, once, after the prediction and before anything is sent, raced against the time left to deadlineMs
@@ -1454,7 +1456,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       // Read once: the copy is what is checked and what is kept.
       let got = null;
       try { const g0 = sr.proved instanceof Map ? sr.proved.get(it.name) : null; got = g0 && typeof g0 === 'object' ? { key: g0.key, lockedUntilMs: g0.lockedUntilMs } : null; } catch { got = null; }
-      // Its own pool key, locked at least to the manifest's floor: what c3's manifest will name (review round 6 N2).
+      // Its own pool key, locked at least to the manifest's floor: what the pool manifest names (review round 6 N2).
       if (!got || got.key !== poolKeyOf(ctx, it.name) || !Number.isSafeInteger(got.lockedUntilMs) || got.lockedUntilMs < ctxManifestLock
         || !(got.lockedUntilMs <= lockMax)) {   // the bound uploadManifest puts on a lock end (LOCK_MAX_MS)
         return poolEnd('weekly', 'the pool walk reported success without a key for every chunk');
@@ -1579,7 +1581,7 @@ async function snapshotInner(input, deps, added, state, fail) {
   if (estimate > budget) return planGb ? tooManyPieces() : fail(tooLargeWhy(), Object.assign({ tooLarge: true }, endedAs('tooLarge')));
 
   // Every chunk a file names, with its key and lock end, for the manifest uploader's checks. Not in pool mode: every pool
-  // name misses both maps; the pool manifest's chunks are c3's.
+  // name misses both maps; the pool manifest's chunks are the stored map's (the manifest phase, below).
   const chunks = [];
   if (!poolMode) {
     for (const name of Object.keys(objects)) {
