@@ -256,6 +256,18 @@ test('S5 what stops a pool run before the probe: a weekly mark, poolListsUsedUp,
   await runWith(P, { macRequest: relay.macRequest, takeSnapshot: stubTake() });
   assert.equal(relay.count(up.EXTEND_ROUTE), 1, 'the boundary: 32 probes');
 });
+test('S5 an expired poolOffUntil no longer stops the pool run: one a millisecond past, and one exactly now, each probe and take the pool', async () => {
+  for (const until of [NOW - 1, NOW]) {
+    const P = newPair();
+    await seed(P, { block: blockFor({ poolOffUntil: until }) });
+    const relay = relayStub();
+    const take = stubTake();
+    const r = await runWith(P, { macRequest: relay.macRequest, takeSnapshot: take });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(relay.count(up.EXTEND_ROUTE), 1, `poolOffUntil ${until - NOW} ms from now: one /extend probe`);
+    assert.equal(take.calls.filter((c) => c.pool).length, 1, `poolOffUntil ${until - NOW} ms from now: a pool take`);
+  }
+});
 
 test('S13 a block left out: no probe and no poolNamingKey, seam on or gate closed, and for the granted week too', async () => {
   // SEAM ON
@@ -357,6 +369,17 @@ test('S6 the run mark is on disk before the first table call; a fall-through cle
   const onDisk = take.calls[1].onDisk;
   assert.equal(onDisk.pool.runStarted, null);
   assert.equal(reasonOf(onDisk, LABEL), 'failure');
+});
+test('S6 the header read gets 2d\'s deadline (4.4): 5 minutes from the run mark\'s time, and the run\'s clock', async () => {
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  let opts = null;
+  const clock = () => NOW;
+  const t = tableSeam({ readHeader: (real, org, member, o) => { opts = o; return real(org, member, o); } });
+  await runWith(P, { now: clock, macRequest: relayStub().macRequest, takeSnapshot: stubTake(), poolTable: t.seam });
+  assert.equal(t.counts.readHeader, 1, 'premise: the header was read once');
+  assert.equal(opts && opts.deadlineMs, NOW + 5 * 60 * 1000);
+  assert.equal(opts && opts.now, clock, 'the run\'s own clock');
 });
 test('S6 a leftover run mark is consumed at the first write: failure when the period has no reason, choice kept, fill adds none', async () => {
   const PREV = snap.periodOf(NOW - WEEK_MS);
@@ -470,6 +493,20 @@ test('S8 the final count: the pool run\'s 2 plus the fallback\'s 3', async () =>
   assert.equal(take.calls.length, 2); assert.equal(take.calls[1].pool, false);
   assert.equal(slotOf(take.calls[1].onDisk, LABEL).manifestAsks, 2, 'premise: 2 on disk inside the fallback');
   assert.equal(slotOf(await readBack(P), LABEL).manifestAsks, 5);
+});
+test('S8 the pool run is first pass only (4.1, D3): a fall-through, then a weekly take granted the next week, and that week\'s pass sends no probe', async () => {
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  const next = snap.periodOf(NOW + WEEK_MS);
+  const relay = relayStub();
+  const take = stubTake(FALL('weekly'), (input) => (input.ctx.period === LABEL ? { ok: false, newPeriod: true, grantedPeriod: next, because: 'next week', added: new Map(), bucket: null } : WEEKLY_OK()));
+  const r = await runWith(P, { macRequest: relay.macRequest, takeSnapshot: take });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(take.calls.length, 3, 'the pool take, the fallback, the granted week');
+  assert.equal(take.calls.filter((c) => c.pool).length, 1, 'exactly one take with pool');
+  assert.equal(take.calls[0].pool, true, 'premise: the first take is the pool take');
+  assert.equal(take.calls[2].input.ctx.period, next, 'premise: the third take is the granted week');
+  assert.equal(relay.count(up.EXTEND_ROUTE), 1, 'one /extend probe, in the first pass only');
 });
 
 /* S9: the ending table, one test per row, over stub pool answers built by poolAnswer. */
@@ -997,6 +1034,26 @@ test('S19 charged: the pool run\'s requests move to the charged week before the 
   assert.equal(slotOf(a.disk, NEW).manifestAsks, 2, 'the charged week holds the 2');
   assert.equal(slotOf(a.disk, OLD).manifestAsks || 0, 0, 'the label\'s slot holds none');
 });
+test('S19 the new week\'s pre-take write fails (4.9): the first write\'s answer, no fallback take, and no write after it', async () => {
+  const P = newPair();
+  await seed(P, { block: blockFor() });
+  let clock = BEFORE;
+  const answer = built({ ok: false, newPeriod: true, because: 'the period ended', pool: { end: 'newPeriod', fallThrough: true, reason: 'failure' } });
+  const take = stubTake(() => { clock = MONDAY + 60 * 60 * 1000 + 60 * 1000; return answer; });
+  const log = wrapWrites((s) => Array.isArray(s.periods) && s.periods.some((x) => x.label === NEW));
+  let r;
+  try {
+    r = await runWith(P, { now: () => clock, poolProbe: async () => ({ admit: true, period: OLD, remaining: { objects: 1e6, bytes: 2 ** 50 } }), takeSnapshot: take });
+  } finally { log.restore(); }
+  const at = log.findIndex((e) => e.rejected);
+  assert.ok(at >= 0, 'premise: a write naming the new week was rejected');
+  assert.equal(log[at].pool.runStarted, null, 'premise: the rejected write is after the ending\'s');
+  assert.equal(markOf(log[at].pool, OLD).weekly, 'failure', 'premise: the ending under the OLD label was written first');
+  assert.equal(r.ok, false);
+  assert.match(r.because, /could not keep the backup state/);
+  assert.equal(take.calls.length, 1, 'no fallback take');
+  assert.equal(log.length, at + 1, 'no write after the rejected one');
+});
 test('S19 CONTROL: a weekly ending with no clock move falls back in the pool run\'s label', async () => {
   const a = await boundaryArm({ ok: false, because: 'x', pool: { end: 'weekly', fallThrough: true, reason: 'failure' } });
   assert.equal(a.take.calls[1].input.ctx.period, OLD);
@@ -1154,6 +1211,16 @@ test('S15 unchanged arm: a choice period, a weekly unchanged answer, weeklyByCho
   const st = await readBack(P);
   assert.equal(markOf(st.pool, LABEL).weeklyByChoice, true);
   assert.equal(st.pool.accessFaultSince, NOW - 1000);
+});
+test('S15 gate closed: a choice period and a weekly ok leave weeklyByChoice unset (the unchanged arm above is the control)', async () => {
+  const P = newPair();
+  const mk = { period: LABEL, weekly: 'choice', weeklyByChoice: null, poolListsUsedUp: null, fillDone: null };
+  await seed(P, { block: blockFor({ marks: [mk] }) });
+  const take = stubTake();
+  const r = await runWith(P, { poolRun: undefined, takeSnapshot: take });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(take.calls.length, 1); assert.equal(take.calls[0].pool, false, 'premise: one take, no pool');
+  assert.equal(markOf((await readBack(P)).pool, LABEL).weeklyByChoice, null);
 });
 
 /* S16: the caller's answer, and personalbackup's note through runJob (its harness as personalbackup-7404's). */
