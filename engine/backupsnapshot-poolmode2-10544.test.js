@@ -1468,7 +1468,10 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    red), and the hook checks the state each point's position implies (code round 1 W1): at upload-before-ask no manifest
    grant asked yet and uploadManifest's own copy already taken (the hook zeroes the caller's sealed buffer, and the
    stored manifest must still be the sealed bytes); at after-batches no /manifest-pool call yet; at
-   after-manifest-names the table already holds the manifest's names and no stat entry yet (code round 2 W3). Those
+   after-manifest-names the table already holds the manifest's names and no stat entry yet (code round 2 W3). Each
+   reading must also run synchronously inside its site's own function (code round 4 W2), so a hand-over that defers
+   the call (the memoryAt passed to sealOffThread, sendPoolList or uploadManifest wrapped in setImmediate,
+   queueMicrotask or a .then) goes red. Those
    states cannot see every move: the two sites inside sealOffThread reach no test observable, and uploadManifest's key
    sets and sendPoolList's batches are locals no test can read. So M2c reads the source (code round 2 W1, W2, N1, N4):
    each of the five sites is, once, a line that is exactly its one canonical synchronous call (code round 3 W1: not a
@@ -1477,8 +1480,10 @@ test('c3a C12 table writes after complete: the manifest names, every stat entry 
    upload-before-ask after the owners Set and on the line straight before the grant loop, after-batches straight
    after poolBatchesOf, after-manifest-names straight after setManifestNames. So a removal, a move (even one line) or
    a deferral of a site goes red, and M2a's "once each" reds a second call placed anywhere else; so does a reformat of
-   a site or a neighbour line (the safe direction). Not seen by any check (code round 3 W2): code added just above a
-   site that stays put (an await, a release, anything that changes what is held at the reading); that is a review
+   a site or a neighbour code line (the safe direction), but not a comment edit (code round 4 N2). Because every site
+   is pinned to the code line straight above it, a line put straight above a site, an unbraced `if` among them, goes
+   red (code round 4 N3). Not seen by any check (code round 3 W2): code added further up that leaves the pinned
+   neighbours in place (an await, a release, anything that changes what is held at the reading); that is a review
    question.
    M2b: the same tree with no hook, and with a hook that throws at every point, answers the same (a site that changed
    the answer goes red). askedAt is a clock reading and manifestKey comes from the bucket's counter, so both are left
@@ -1503,12 +1508,19 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
     // The observables the positions are checked by: manifest grants asked, the caller's sealed buffer, the relay's calls.
     const seam = { asks: 0, sealed: null };
     const around = { onManifestAsk: () => { seam.asks += 1; }, uploadManifest: (dd, bytes, opts) => { seam.sealed = bytes; return up.uploadManifest(dd, bytes, opts); } };
-    const seen = [], state = [];
+    const seen = [], state = [], onStack = [];
+    // Code round 4 W2: each reading must run inside its site's own function, synchronously, so a hand-over that defers
+    // the call (setImmediate, queueMicrotask, a .then) loses that frame and goes red here. An await inside the function
+    // keeps an `at async <name>` frame, so the check holds for the sites that come after one.
+    const SITE_FN = { 'after-stringify': 'sealOffThread', 'after-post': 'sealOffThread', 'upload-before-ask': 'uploadManifestInner', 'after-batches': 'sendPoolList', 'after-manifest-names': 'snapshotInner' };
+    const stackNow = () => { const lim = Error.stackTraceLimit; Error.stackTraceLimit = Infinity; try { return new Error('where').stack; } finally { Error.stackTraceLimit = lim; } };
     const t1 = await newTable();
     const c1 = relay(b);
     let saved = null;
     const r1 = await take(k, w, t1, c1, {}, Object.assign({}, around, { memoryAt: (point) => {
       seen.push(point);
+      const stack = stackNow();
+      if (!new RegExp(`\\bat (async )?${SITE_FN[point]} \\(`).test(stack)) onStack.push([point, stack]);
       if (point === 'upload-before-ask') {
         state.push([point, seam.asks, Buffer.isBuffer(seam.sealed)]);
         if (Buffer.isBuffer(seam.sealed)) { saved = Buffer.from(seam.sealed); seam.sealed.fill(0); }   // after the copy, this changes nothing
@@ -1518,6 +1530,7 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
     } }));
     reached(r1); assert.equal(r1.pool.end, 'complete', `${r1.pool.end}: ${r1.pool.because}`);
     assert.deepEqual(seen, M2_POINTS, 'M2a: exactly the five points, in the phase\'s order');
+    assert.deepEqual(onStack, [], 'M2a: every reading runs synchronously inside its site\'s own function (a deferred hand-over loses it)');
     assert.equal(names.length, 3, 'premise: three distinct pool names');
     assert.ok(t1.statOf('a/1.txt'), 'premise: the run writes a stat entry for a/1.txt (so its absence at after-manifest-names means something)');
     assert.deepEqual(state, [['upload-before-ask', 0, true], ['after-batches', 0], ['after-manifest-names', names, null]],
@@ -1541,17 +1554,29 @@ test('c3a3 M2a M2b memoryAt: five points once each, in order, on a complete run;
 test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, between the neighbours section 8 names', () => {
   const files = new Map();
   const linesOf = (f) => { if (!files.has(f)) files.set(f, fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n').map((l) => l.trim())); return files.get(f); };
+  // Code round 4 N2: a comment line (starting //, /* or *) is not code, so it is skipped when counting a site or an
+  // anchor and when walking to the neighbours, and the catch comment's words are not pinned: a harmless comment edit
+  // does not red. An end-of-line comment after code is still part of that code line.
+  const isComment = (l) => l.startsWith('//') || l.startsWith('/*') || l.startsWith('*');
+  const codeAround = (lines, at, step, n) => {
+    const out = [];
+    for (let i = at + step; i >= 0 && i < lines.length && out.length < n; i += step) if (!isComment(lines[i])) out.push(lines[i]);
+    while (out.length < n) out.push('');
+    return out;
+  };
   const once = (f, lines, text) => {
-    const idx = lines.flatMap((l, i) => (l.includes(text) ? [i] : []));
+    const idx = lines.flatMap((l, i) => (!isComment(l) && l.includes(text) ? [i] : []));
     assert.equal(idx.length, 1, `${f}: exactly one line with "${text}"`);
     return idx[0];
   };
-  // above / below: the trimmed lines straight above (nearest first) and straight below must start so; after: a line
-  // that must occur once, somewhere above the site.
+  // above / below: the trimmed code lines straight above (nearest first) and straight below must start so; after: a
+  // line that must occur once, somewhere above the site.
   const sites = [
     { f: 'backupsnapshot.js', recv: 'opts', point: 'after-stringify', above: ['try { json = JSON.stringify(manifest, sealable); }'] },
     { f: 'backupsnapshot.js', recv: 'opts', point: 'after-post', above: ['json = null;', 'w.postMessage('] },
-    { f: 'backupupload.js', recv: 'deps', point: 'upload-before-ask', below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
+    // Code round 4 N3: upload-before-ask is pinned above as well (the snapshot id check, nearest first), so a line put
+    // straight above it, an unbraced `if` among them, goes red.
+    { f: 'backupupload.js', recv: 'deps', point: 'upload-before-ask', above: ['}', "return { ok: false, grantSpent: false, because: 'the snapshot id is not", 'if (snapshot !== undefined'], below: ['for (let grants = 0;'], after: 'const owners = new Set(' },
     { f: 'backuppoollist.js', recv: 'deps', point: 'after-batches', above: ['const batches = up.poolBatchesOf(names);'] },
     { f: 'backupsnapshot.js', recv: 'deps', point: 'after-manifest-names', above: ['table.setManifestNames(poolList);'] },
   ];
@@ -1563,15 +1588,14 @@ test('c3a3 M2c memoryAt: each of the five sites sits on its own line, once, betw
     // Code round 3 W1: the whole trimmed line must be the one canonical synchronous call (an end-of-line comment
     // allowed), so a deferred call (setImmediate, queueMicrotask, a .then) or the call text held in a string fails here,
     // and M2a's "once each" then reds a second call placed anywhere else, however it is spelled.
-    const canon = new RegExp(`^if \\(typeof ${s.recv}\\.memoryAt === 'function'\\) \\{ try \\{ ${s.recv}\\.memoryAt\\('${s.point}'\\); \\} catch \\{ /\\* a reading never stops the run \\*/ \\} \\}( +// .*)?$`);
+    const canon = new RegExp(`^if \\(typeof ${s.recv}\\.memoryAt === 'function'\\) \\{ try \\{ ${s.recv}\\.memoryAt\\('${s.point}'\\); \\} catch \\{ /\\* [^*]* \\*/ \\} \\}( +// .*)?$`);
     assert.ok(canon.test(lines[at]), `${what}: the canonical synchronous call line ("${lines[at]}")`);
+    const up1 = codeAround(lines, at, -1, (s.above || []).length), down1 = codeAround(lines, at, 1, (s.below || []).length);
     (s.above || []).forEach((a, k) => {
-      const got = at - 1 - k >= 0 ? lines[at - 1 - k] : '';
-      assert.ok(got.startsWith(a), `${what}: line ${k + 1} above starts "${a}" (found "${got}")`);
+      assert.ok(up1[k].startsWith(a), `${what}: code line ${k + 1} above starts "${a}" (found "${up1[k]}")`);
     });
     (s.below || []).forEach((a, k) => {
-      const got = at + 1 + k < lines.length ? lines[at + 1 + k] : '';
-      assert.ok(got.startsWith(a), `${what}: line ${k + 1} below starts "${a}" (found "${got}")`);
+      assert.ok(down1[k].startsWith(a), `${what}: code line ${k + 1} below starts "${a}" (found "${down1[k]}")`);
     });
     if (s.after) assert.ok(once(s.f, lines, s.after) < at, `${what}: after "${s.after}"`);
   }
