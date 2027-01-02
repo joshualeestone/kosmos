@@ -1005,23 +1005,31 @@ function c2Tree(k) {
 test('c3a C2 end to end: the pool manifest names only pool keys under the pool naming key; one list batch of three', () => at(async (b) => {
   const k = keys();
   const { w, names } = c2Tree(k);
+  // A third listed file the scan skips (code round 3 N1): the answer's files counts the manifest's files, not the listing.
+  fs.writeFileSync(path.join(w.root, 'a/3.txt'), 'a listed file the scan skips\n');
+  const storeTwo = (p, data) => (p === 'a/3.txt' ? { action: 'skip', why: 'skipped by the test' } : storeAll(p, data));
   try {
     const reset = keepOf(b);
     const c = relay(b);
-    const r = await take(k, w, await newTable(), c, {}, { scanFile: storeAll });
+    const r = await take(k, w, await newTable(), c, {}, { scanFile: storeTwo });
     reached(r);
     assert.ok(count(c, up.MANIFEST_POOL_ROUTE) >= 1, 'premise: the list was asked');
     assert.equal(r.manifestAsks, 1);
     assert.equal(r.ok, true, `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.end, 'complete', `${r.pool.end}: ${r.pool.because}`);
     assert.equal(r.pool.fallThrough, false);
-    // D9: the ok answer's counts are a stored snapshot's (the files counted before step 7 released them).
-    assert.equal(r.files, 2, 'the answer counts its two files');
-    assert.equal(r.skipped, 0);
-    assert.deepEqual(r.skippedList, []);
     const grants = bodiesOf(c, up.MANIFEST_ROUTE);
     assert.equal(grants.length, 1);
     assert.equal(grants[0].pool_count, 3);
+    // D9's pool fields on the complete answer (code round 3 W1); C12's throwing setStat arm is statsWritten's other side.
+    assert.equal(r.pool.reason, null, 'a complete run gives no reason');
+    assert.equal(r.pool.poolCount, 3, 'poolCount is the list the grant declared');
+    assert.equal(r.pool.statsWritten, true, 'the table writes ran');
+    // D9: the ok answer's counts are a stored snapshot's (the files counted before step 7 released them): the skipped
+    // file is listed but not stored, so files counts two.
+    assert.deepEqual(r.skippedList.map((x) => x.path), ['a/3.txt'], `premise: the third file was listed and skipped (${JSON.stringify(r.skippedList)})`);
+    assert.equal(r.skipped, 1);
+    assert.equal(r.files, 2, 'the answer counts its two stored files');
     // Section 4: the snapshot id travels with the grant, so a restore can open the manifest (code round 2 W2).
     assert.match(String(k.ctx.snapshot), /^s-[0-9a-f]{8}$/, 'premise: the context has a snapshot id');
     assert.equal(grants[0].snapshot, k.ctx.snapshot, 'the grant carries the snapshot id');
@@ -1046,7 +1054,7 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     assert.notEqual(r.sealedHash, snap.contentHash(k.ctx, k.member.pk, om.namingKeyId, inOrder), 'not the weekly hash');
     // The answer's top-level keys are a weekly ok answer's, minus poolNames, plus pool.
     const rw = await snap.takeSnapshot({ memberPk: k.member.pk, namingKey: k.nk, namingKeyId: k.nkId, deviceKey: k.dev.privateKey, ctx: k.ctx, poolNamingKey: k.poolKey, root: w.root }, {
-      now: Date.now, statClock: AHEAD, scanFile: storeAll,
+      now: Date.now, statClock: AHEAD, scanFile: storeTwo,
       uploadChunks: async (d, batch) => ({ ok: true, keys: new Map(batch.map((x, i) => [x.name, `o1/m1/1/${PERIOD}/k${i}${crypto.randomBytes(3).toString('hex')}`])), lockedUntil: new Map(batch.map((x) => [x.name, FLOOR()])), bucket: 'bucket/' }),
       // One counted ask, as the real weekly uploader makes (it is what sets manifestAsks and askedAt).
       uploadManifest: async (d) => { d.onManifestAsk(); return { ok: true, key: `o1/m1/1/${PERIOD}/mw`, lockedUntilMs: FLOOR() }; } });
@@ -1059,7 +1067,7 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     reset();
     const mkid = snap.memberKeyIdOf(k.member.pk);
     const ci = relay(b);
-    const rc = await take(k, w, await newTable(), ci, { index: new Map([[names[0], { key: `o1/m1/1/${PERIOD}/kW`, lockedUntilMs: FLOOR(), memberKeyId: mkid }]]), bucket: 'bucket/' }, { scanFile: storeAll });
+    const rc = await take(k, w, await newTable(), ci, { index: new Map([[names[0], { key: `o1/m1/1/${PERIOD}/kW`, lockedUntilMs: FLOOR(), memberKeyId: mkid }]]), bucket: 'bucket/' }, { scanFile: storeTwo });
     reached(rc); assert.equal(rc.pool.end, 'complete', `${rc.pool.end}: ${rc.pool.because}`);
     const oc = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, chunksOf.get(rc).bytes);
     assert.equal(oc.objects[names[0]], keyOf(names[0]), 'the pool key, not the index entry');
@@ -1067,7 +1075,7 @@ test('c3a C2 end to end: the pool manifest names only pool keys under the pool n
     reset();
     const proofKey = bf.memberProofKey(k.member.sk);
     const cp = relay(b);
-    const rpk = await take(k, w, await newTable(), cp, { proofKey }, { scanFile: storeAll });
+    const rpk = await take(k, w, await newTable(), cp, { proofKey }, { scanFile: storeTwo });
     reached(rpk); assert.equal(rpk.pool.end, 'complete', `${rpk.pool.end}: ${rpk.pool.because}`);
     const sealedPk = chunksOf.get(rpk).bytes;
     const op = bf.openManifest(k.member.sk, crypto.createPublicKey(k.dev.privateKey), k.ctx, sealedPk);
