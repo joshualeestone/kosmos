@@ -887,3 +887,26 @@ test('kosmos#10544 c2c C21: peeks and statOfs after a load never recompute the t
     assert.deepEqual(e.seals.map((s) => s.md5), [md5(1)], 'entry answers on the same path');
   } finally { bs.tableFileFor = real; }
 });
+
+/* kosmos#10544 c3a1 (plan poolseal-10544 section 5, D4; check C15): setPending copies by field and by slice, not through
+   JSON. */
+test('C15: setPending keeps a copy of the names (a later push to the caller\'s array does not reach the table), and a compaction\'s q line is the JSON-copy form\'s', async () => {
+  const [org, member] = ids();
+  const b = block();
+  const t = await pt.startTable(org, member, b);
+  const list = [name(1), name(2), name(3)];
+  const record = { manifestKey: 'org1/acct1/4/2026-W52/mK1', period: '2026-W52', epoch: '4', memberKeyId: MK, bucket: '127.0.0.1:9/bucket/', names: list, poolCount: 3 };
+  const before = JSON.parse(JSON.stringify(record));   // the old form: what the JSON copy kept
+  t.setPending(record);
+  list.push(name(4));
+  record.period = '2026-W53';
+  assert.deepEqual(t.pending, before, 'neither the caller\'s later push nor its later field write reached the table');
+  assert.notEqual(t.pending.names, list, 'the table holds its own array');
+  assert.equal(t.pending.names.length, 3);
+  assert.ok(t.protectedNames().has(name(3)) && !t.protectedNames().has(name(4)), 'eviction protects the names as they were given');
+  await t.compact();
+  const q = lines(org, member).filter((x) => x.startsWith('{"t":"q"'));
+  assert.deepEqual(q, [JSON.stringify({ t: 'q', pending: before })], 'the q line equals the JSON-copy form\'s, field order included');
+  t.setPending(null);
+  assert.equal(t.pending, null);
+});

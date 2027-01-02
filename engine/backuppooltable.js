@@ -572,7 +572,14 @@ class Table {
     if (pending && typeof pending === 'object' && pending.names !== undefined && !(Array.isArray(pending.names) && pending.names.every((nm) => isStr(NAME_RE, nm)))) {
       throw new TypeError('backuppooltable: a pending manifest\'s names are pool names');
     }
-    this.pending = pending && typeof pending === 'object' ? JSON.parse(JSON.stringify(pending)) : null;
+    // kosmos#10544 c3a1 (plan poolseal-10544 section 5, D4): copied by field, the names by slice (the array copied, its
+    // immutable strings shared), not through JSON, which at 1,000,000 names made about 90 MiB of new strings. The
+    // record's values are strings and integers, so the copy reads the same, and a caller's later change to its array
+    // still cannot reach the table.
+    if (!pending || typeof pending !== 'object') { this.pending = null; return; }
+    const copy = Object.assign({}, pending);
+    if (Array.isArray(pending.names)) copy.names = pending.names.slice();
+    this.pending = copy;
   }
 
   /* The whole table, atomically, as a job in the queue (no change lands mid-snapshot). Bounded turns; past its deadline
