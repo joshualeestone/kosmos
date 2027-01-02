@@ -630,8 +630,12 @@ carried naming key and reads each chunk at its pool key.
   round 2: 982.0 MiB (984.4 with external) at 500,000 files (poolmode-10544.md, review round 2 table), so the margin
   under 1 GiB is about 42 MiB, not the 56 MiB the earlier 967.8 figure gave.
   Part (ii) is not established by M2: its seams do not read memory while the manifest PUT is in flight, when the
-  real fetch's copies are live beside the caller's (M2, measured, below; code round 4 W1). So slice d must measure
-  the manifest phase peak WHILE the PUT is in flight, at the just-fits trees, before it relies on part (ii).
+  real fetch's copies are live beside the caller's (reasoned from the Fold 3 retainers and a stand-alone check at
+  100 MiB, not measured by M2; see "M2, measured" below; code round 4 W1, code round 5 W1 and W2). So slice d must
+  measure the manifest phase peak WHILE the PUT is in flight, at the just-fits trees, before it relies on part (ii).
+  M2's result beside the expectation above: 902.4 MiB at the seams (j3), under 1 GiB there, and an ESTIMATE of
+  1,096.9 to 1,370.4 MiB while the PUT is in flight, entirely over 1,024 (code round 5 N3). The 42 MiB margin is c2c's
+  500,000-file figure; at the just-fits trees M2 measured walk-ends of 620.2 (j1) and 532.3 MiB (j3).
 - c3a ADDS a new peak after the walk, the same one the weekly run already pays at its manifest, while the pool run
   still holds its table and stat entries: the manifest JSON string (made by JSON.stringify at sealOffThread :1698 and
   dropped right after the post at :1724-1725, `json = null`, in ONE synchronous stretch, so it is never held across
@@ -668,6 +672,10 @@ carried naming key and reads each chunk at its pool key.
   trees, and does not try to. Slice d's switch-on therefore needs the manifest build streamed (the JSON written and
   sealed in pieces, so the whole string and its copies are never held at once), or a cut of the same size, as a named
   prerequisite ("Not in this slice"). c3a does not design it.
+  M2's result beside this pre-M2 expectation (code round 5 N3): the seam peak was LOWER than expected, 902.4 MiB
+  (j3), not over 1 GiB at the seams, because the just-fits trees stop at 315,000 and 169,000 files with less walk
+  state under the manifest; the PUT in flight, which no seam reads, is ESTIMATED at 1,096.9 to 1,370.4 MiB for j3
+  (see "M2, measured"). Streaming stays the named prerequisite until slice d measures that window.
 - M2, how c3a measures it (PR c3a3; a measurement recorded in the PR and in this plan's review log, not a test): c2c's M1
   harness (trees in the session scratch folder, deleted after), extended past noManifest with an in-memory relay
   answering the manifest grant, the PUT and the list, and changed to catch a TRANSIENT peak:
@@ -697,16 +705,23 @@ carried naming key and reads each chunk at its pool key.
     synchronous call (code round 3 W1) and pins it to its neighbours (after-stringify straight after the
     stringify, after-post straight after `json = null;` and the post, upload-before-ask straight after the snapshot
     id check (code round 4 N3), after the owners Set and straight before the grant loop, after-batches straight after
-    poolBatchesOf, after-manifest-names straight after setManifestNames; comment lines are skipped and the catch
-    comment's words are not pinned, code round 4 N2), because the key sets, the batches and sealOffThread's string
+    poolBatchesOf, after-manifest-names straight after setManifestNames; comment lines are skipped, a `//` line, a
+    starred line and every line of a block comment that starts its line (code round 5 N1), and the catch comment's
+    words are not pinned, code round 4 N2), because the key sets, the batches and sealOffThread's string
     are locals no runtime state in the test can see (code round 2 W1, W2, W3); and M2a's hook requires each reading
     to run synchronously inside its site's own function (the stack names sealOffThread, uploadManifestInner,
     sendPoolList or snapshotInner; code round 4 W2). So a removal, a move (even one line) or a deferral of a site, or
     of the hand-over that passes memoryAt to sealOffThread, sendPoolList or uploadManifest, goes red, and M2a's "once
     each" reds a second call placed anywhere else. Because every site is pinned to the code line straight above it, a
-    line put straight above a site, an unbraced `if` among them, goes red too (code round 4 N3). Code added further
-    up that leaves the pinned neighbours in place (an await, a release, anything that changes what is held at the
-    reading) is not seen by any check and is a review question (code round 3 W2); and M2b, the same tree run with memoryAt
+    line put straight above a site, an unbraced `if` among them, goes red too (code round 4 N3). M2c pins the
+    hand-overs as it pins the sites (code round 5 W3): sealOffThread's opts line and sendPoolList's deps line are each
+    their canonical text, the pool manifest goes up with dPool built from deps whole, and in each of the three files
+    the only code lines naming memoryAt are the sites and those two lines, so a synchronous wrapper at a hand-over
+    (one that builds a second manifest string or copies poolList before the reading) goes red, and so does a harmless
+    plain wrapper (the safe direction). Not seen by any check, and each a review question: code added further up that
+    leaves the pinned neighbours in place (an await, a release, anything that changes what is held at the reading;
+    code round 3 W2), and a wrapper that never writes the name memoryAt (a computed key, a Proxy over deps; code round
+    5 W3); and M2b, the same tree run with memoryAt
     undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
     `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
     manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,
@@ -882,7 +897,9 @@ outside the allowlist (section 9). D10 the split (top): c3a keeps lastSealed ref
   c3b only on a pool unchanged, and stripState drops statEntries from every answer (backuprun.js:178). d loads the
   table, so d writes them (parent "Order of work" d says so).
 - d's switch-on PREREQUISITE, memory: the manifest build streamed (or a cut of the same size), since c3a's section 8
-  expects the manifest phase peak over 1 GiB at the just-fits trees. Not designed here.
+  expects the manifest phase peak over 1 GiB at the just-fits trees. Not designed here. M2's result (code round 5 N3):
+  902.4 MiB at the seams, not over 1 GiB there; the PUT in flight ESTIMATED at 1,096.9 to 1,370.4 MiB (j3), not
+  measured; the prerequisite stands until d measures that window ("M2, measured").
 - Restore and an incomplete pool manifest: NOT a prerequisite of d (kosmos#12129, closed 2027-01-02). The card was
   filed from the fields of the relay's manifest listing (content.rs `listed`) without reading the query that feeds
   it: the relay already skips a part-recorded pool manifest (`pool_count > recorded`, db.rs `pool_partial_sql`, used by
@@ -1793,7 +1810,8 @@ PR c3a3 (on main after c3a2; gates nothing in c3a):
    before d, and that d's streaming prerequisite is enough. At the just-fits trees the manifest JSON alone is near
    the 153.6 MiB budget against a margin of about 42 MiB, so c3a's releases are not expected to close it; if streaming the
    build is not enough either, d's gate cannot be met at 500,000 files and the parent would have to lower the file
-   count pool mode accepts.
+   count pool mode accepts. M2's result beside this: 902.4 MiB at the seams (under 1 GiB there), and the PUT in
+   flight ESTIMATED at 1,096.9 to 1,370.4 MiB for j3 ("M2, measured"; code round 5 N3).
 
 ## Review log
 
@@ -2239,19 +2257,26 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
   4 probes a shape, the largest pass and the smallest fail 1,000 files apart, no pass above a fail (the monotonic
   assumption held over every probe; it is not proved). j1 just-fits 315,000 files (JSON 126,000,227 bytes, 33.4 MiB under the budget); 316,000 ends at the PRE-WALK
   EXPECTATION, not the JSON budget (the expectation charges 511 bytes a file here, the 17-byte path twice among them,
-  so this stop depends on path length), and builds no JSON. j3 just-fits 169,000 files, 507,000 names (JSON
-  160,212,227 bytes, 0.8 MiB under the budget); 170,000 ends tooManyPieces in the walk, and builds no JSON; the thirds
-  chunker makes the expectation
-  under-count j3's names, and the walk fires first. So both trees are just-fits for THIS tree shape. Upper bounds
+  from the expectation's formula, decisions D4, not read from a run; so this stop depends on path length), and builds
+  no JSON. j3 just-fits 169,000 files, 507,000 names (JSON 160,212,227 bytes, 0.8 MiB under the budget); 170,000 ends
+  tooManyPieces in the walk, and builds no JSON; the thirds chunker makes the expectation under-count j3's names
+  (from the expectation's source, plannedChunks, not read from a run), and the walk fires first. So both trees are just-fits for THIS tree shape. Upper bounds
   500,000 and 333,333 end at the expectation; N = 1 completes.
 - Part (ii), second runs (every file predicted), heapUsed + external at the seams, peak at upload-before-ask: j1
   557.9 + 248.3 = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end
   532.3). 902.4 MiB is the peak AT THE SEAMS, and part (ii) under 1 GiB is NOT established (code round 4 W1,
-  decisions D12): no seam reads memory while the manifest PUT is in flight. The reviewer's stand-alone check (node
-  v26.8.1, the real fetch, a local server, measured at a 100 MiB Buffer body, not at the gate trees, not M2) read
-  external 2.2 MiB before, 102.2 with the caller's buffer and 304.2 during the PUT: the caller's buffer plus two more
-  copies live then. For j3 (sealed 156.0 MiB) the reviewer ESTIMATES 940.9 to 1,214.4 MiB during the PUT (four
-  sealed sizes of external beside heapUsed between 312.6 and 586.1), against 1,024; an estimate, not a reading.
+  decisions D12): no seam reads memory while the manifest PUT is in flight.
+  - Measured at 100 MiB, not at the gate trees and not M2 (the record's Fold 5, 2027-01-02 07:27 UTC, node v26.8.1,
+    `node --expose-gc inflight.js`, five runs; the round 5 reviewer's own check agreed in seven): the real fetch, a
+    local server, a 100 MiB Buffer body. External 2.2 MiB before, 102.2 with the caller's buffer, and DURING the PUT,
+    at the server's first `data` event, 404.2, the same straight after a gc there: the caller's buffer plus THREE more
+    copies live in flight. AFTER the PUT (the response read, gc, the caller's buffer still held) 304.2, two more
+    copies; three turns after the buffer is dropped, 4.2. The round 4 figure "304.2 during the PUT" was the after-PUT
+    figure (code round 5 W1).
+  - ESTIMATED for j3, not a reading: the PUT window holds five sealed sizes of external (the caller's `sealedP`,
+    uploadManifest's copy, undici's three), 5 x 156.0 + 4.3 = 784.3 MiB, beside heapUsed between 312.6 and 586.1:
+    1,096.9 to 1,370.4 MiB, entirely over 1,024 (the round 4 estimate, 940.9 to 1,214.4 on four sealed sizes, was one
+    copy low).
   Slice d measures that window before it relies on part (ii) (section 8). The seam peak is lower than section 8
   expected, because a pool run at the real
   budget and for this tree shape stops at 315,000 files (the pre-walk expectation) or 169,000 (the walk), so less walk
@@ -2284,8 +2309,8 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
   object is the seal worker's answer message, and it is held because the stand-in answers without I/O, so the phase
   runs on inside that message's dispatch), gone three turns later.
 - Not in the figure, and each could move it: the manifest PUT in flight (no seam reads it; the caller's buffer,
-  uploadManifest's copy and the real fetch's two copies can all be live then, reasoned from the Fold 3 retainers and
-  the stand-alone check above), the seal worker's heap and the allocator (only maxRSS sees them), a table
+  uploadManifest's copy and the real fetch's three copies can all be live then, reasoned from the Fold 3 retainers and
+  the stand-alone check above, which measured three in flight at 100 MiB), the seal worker's heap and the allocator (only maxRSS sees them), a table
   loaded from disk (the prime is a started table in memory), and trees with longer paths or other file sizes than
   these.
 - Reached-where: (a) 500,000 x 1, (b) 333,333 x 3 and (c) 500,000 x 3 all end at the pre-walk expectation. Raised (past
