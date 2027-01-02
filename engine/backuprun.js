@@ -43,7 +43,7 @@
  * deps: ensureMemberKey, pointerName, requireProof and planGb (a personal backup's); for tests, takeSnapshot, deviceKey, macRequest, now, snapshotId,
  *   and pool (true or false: overrides KOSMOS_BACKUP_POOL, kosmos#10544). kosmos#10544 poolswitch, for tests only (no
  *   production caller passes any): poolRun (true or false: opens the pool run past the closed memory gate, with the
- *   switch on), poolTable ({ readHeader, reading, startTable, loadTable }, defaulting to backuppooltable's), poolGateFor,
+ *   switch on), poolTable (any of { readHeader, reading, startTable, loadTable }, each defaulting to backuppooltable's), poolGateFor,
  *   poolProbe and poolConsumeLeftover (defaulting to backuppoolswitch's gateFor, probe and consumeLeftover),
  *   poolTableLoadMax (the byte cap in place of POOL_TABLE_LOAD_MAX) and poolRunFlags (an observer called once after the
  *   final state write with { periodSkew }; what it returns or throws is ignored).
@@ -413,6 +413,8 @@ async function poolRun(c) {
   if ((p.manifestAsks || 0) + 2 * MANIFEST_RESERVE > ASK_CAP) return WEEKLY;
   const macRequest = deps.macRequest || ((m, r, b) => require('./remote').macRequest(m, r, b));
   // A write that does not clear the run mark (4.1): ref.state is set only after it resolves. false when it failed.
+  // On a poolLeftOut answer ref.state is still set to what was written, but it answers false: the left-out block is
+  // left out of every later write and the re-read drops it, so the run goes on as if the pool write was not made.
   const writeKeep = async (next) => {
     try {
       const w = await backupstate.writeStateAsync(pair.org, pair.member, next);
