@@ -629,6 +629,9 @@ carried naming key and reads each chunk at its pool key.
   so that tree never reaches a manifest and its peak is the walk's. The one-name baseline is c2c's figure AFTER its
   round 2: 982.0 MiB (984.4 with external) at 500,000 files (poolmode-10544.md, review round 2 table), so the margin
   under 1 GiB is about 42 MiB, not the 56 MiB the earlier 967.8 figure gave.
+  Part (ii) is not established by M2: its seams do not read memory while the manifest PUT is in flight, when the
+  real fetch's copies are live beside the caller's (M2, measured, below; code round 4 W1). So slice d must measure
+  the manifest phase peak WHILE the PUT is in flight, at the just-fits trees, before it relies on part (ii).
 - c3a ADDS a new peak after the walk, the same one the weekly run already pays at its manifest, while the pool run
   still holds its table and stat entries: the manifest JSON string (made by JSON.stringify at sealOffThread :1698 and
   dropped right after the post at :1724-1725, `json = null`, in ONE synchronous stretch, so it is never held across
@@ -692,13 +695,18 @@ carried naming key and reads each chunk at its pool key.
     /manifest-pool call at after-batches, the names in the table and no stat entry yet at after-manifest-names);
     M2c, reading the three files' source, requires each site to be, once, a line that is exactly its one canonical
     synchronous call (code round 3 W1) and pins it to its neighbours (after-stringify straight after the
-    stringify, after-post straight after `json = null;` and the post, upload-before-ask after the owners Set and
-    straight before the grant loop, after-batches straight after poolBatchesOf, after-manifest-names straight after
-    setManifestNames), because the key sets, the batches and sealOffThread's string are locals no runtime state in
-    the test can see (code round 2 W1, W2, W3), so a removal, a move (even one line) or a deferral of a site goes red,
-    and M2a's "once each" reds a second call placed anywhere else; code added just above a site that stays put (an
-    await, a release, anything that changes what is held at the reading) is not seen by any check and is a review
-    question (code round 3 W2); and M2b, the same tree run with memoryAt
+    stringify, after-post straight after `json = null;` and the post, upload-before-ask straight after the snapshot
+    id check (code round 4 N3), after the owners Set and straight before the grant loop, after-batches straight after
+    poolBatchesOf, after-manifest-names straight after setManifestNames; comment lines are skipped and the catch
+    comment's words are not pinned, code round 4 N2), because the key sets, the batches and sealOffThread's string
+    are locals no runtime state in the test can see (code round 2 W1, W2, W3); and M2a's hook requires each reading
+    to run synchronously inside its site's own function (the stack names sealOffThread, uploadManifestInner,
+    sendPoolList or snapshotInner; code round 4 W2). So a removal, a move (even one line) or a deferral of a site, or
+    of the hand-over that passes memoryAt to sealOffThread, sendPoolList or uploadManifest, goes red, and M2a's "once
+    each" reds a second call placed anywhere else. Because every site is pinned to the code line straight above it, a
+    line put straight above a site, an unbraced `if` among them, goes red too (code round 4 N3). Code added further
+    up that leaves the pinned neighbours in place (an await, a release, anything that changes what is held at the
+    reading) is not seen by any check and is a review question (code round 3 W2); and M2b, the same tree run with memoryAt
     undefined answers deep-equal to that recording run (end `complete`, the same keys and values, `askedAt` and
     `manifestKey` left out: `askedAt` is a clock reading, and `manifestKey` differs because poolfake numbers each
     manifest key from a counter the bucket keeps, section "Checks to write", Migration; `sealedHash` covers no time,
@@ -2238,7 +2246,14 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
   500,000 and 333,333 end at the expectation; N = 1 completes.
 - Part (ii), second runs (every file predicted), heapUsed + external at the seams, peak at upload-before-ask: j1
   557.9 + 248.3 = 806.2 MiB (+186.0 over walk-end 620.2); j3 586.1 + 316.3 = **902.4 MiB** (+370.1 over walk-end
-  532.3). Part (ii) is 902.4 MiB at the seams, under 1 GiB; this is lower than section 8 expected, because a pool run at the real
+  532.3). 902.4 MiB is the peak AT THE SEAMS, and part (ii) under 1 GiB is NOT established (code round 4 W1,
+  decisions D12): no seam reads memory while the manifest PUT is in flight. The reviewer's stand-alone check (node
+  v26.8.1, the real fetch, a local server, measured at a 100 MiB Buffer body, not at the gate trees, not M2) read
+  external 2.2 MiB before, 102.2 with the caller's buffer and 304.2 during the PUT: the caller's buffer plus two more
+  copies live then. For j3 (sealed 156.0 MiB) the reviewer ESTIMATES 940.9 to 1,214.4 MiB during the PUT (four
+  sealed sizes of external beside heapUsed between 312.6 and 586.1), against 1,024; an estimate, not a reading.
+  Slice d measures that window before it relies on part (ii) (section 8). The seam peak is lower than section 8
+  expected, because a pool run at the real
   budget and for this tree shape stops at 315,000 files (the pre-walk expectation) or 169,000 (the walk), so less walk
   state sits under the manifest (reasoned from the walk-end figures). M2 did not re-measure part (i)'s figure; it
   stands at c2c's (500,000 x 3: 1,601.8 MiB, 1,085.2 at the gate, both over 1 GiB, on an earlier tree), so the gate
@@ -2251,17 +2266,26 @@ snapshot), keyLen 137, planGb 2000, budget PLAN_MANIFEST_JSON_BUDGET. The tree: 
 - Found, for slice d: after putManifest returns, external stays at two sealed sizes through the list and the table
   writes, after gc (at the gate trees, the external figure only). What holds them was settled at 20,000 files, not at
   the gate trees (code round 3 W3; the record's Fold 3, 2027-01-02 06:47 UTC). Measured: a heap snapshot inside the
-  after-putManifest reading, after `sealedP = null`, finds exactly two sealed-size buffers, both reached only through
-  undici's fetchParams (request.body.source, and the request body stream's queue); WeakRefs show the caller's sealed
+  after-putManifest reading, after `sealedP = null`, finds exactly two sealed-size buffers; the retainer script
+  printed one path for each, and both paths run through undici's fetchParams and its request (request.body.source,
+  and the request body stream's queue). One path a buffer cannot show that it is the only one, and the reviewer's
+  check on the same snapshot (code round 4 W3) found that with the fetchParams objects taken out of the graph the
+  request.body.source buffer is still reachable, from the stack roots through a Readable's _read closure to a
+  `request`; the queued copy is not. Both routes pass through undici's request object, so neither path shows the
+  engine holding either buffer (reasoned for the second route: fetch's response Readable); WeakRefs show the caller's sealed
   buffer and uploadManifest's copy both collected by then; three event-loop turns after the run, external is back to
   4.2 MiB. Reasoned from node v26.8.1's undici source: both held buffers are undici's own copies (extractBody copies
   the body into `source`, and the stream enqueues a second copy). So step 10's release frees the caller's sealed
   buffer, and external does not fall because the real fetch keeps two sealed-size copies of its own until a later
-  event-loop turn; in this harness no turn passes before the run ends (an in-memory relay), and in a real run the
+  event-loop turn; in this harness no turn passes before the run ends (reasoned: the relay is in memory; no
+  instrument counted turns), and in a real run the
   list's network requests may end the hold sooner (reasoned, not measured). With a fetch stand-in, the one sealed-size
-  buffer still held is the seal worker's answer message, held by a handle scope (its retainer path; reasoned: the
-  stand-in answers without I/O, so the phase runs on inside that message's dispatch), gone three turns later.
-- Not in the figure, and each could move it: the seal worker's heap and the allocator (only maxRSS sees them), a table
+  buffer still held is the `sealed` field of an object held by a handle scope (its retainer path; reasoned: that
+  object is the seal worker's answer message, and it is held because the stand-in answers without I/O, so the phase
+  runs on inside that message's dispatch), gone three turns later.
+- Not in the figure, and each could move it: the manifest PUT in flight (no seam reads it; the caller's buffer,
+  uploadManifest's copy and the real fetch's two copies can all be live then, reasoned from the Fold 3 retainers and
+  the stand-alone check above), the seal worker's heap and the allocator (only maxRSS sees them), a table
   loaded from disk (the prime is a started table in memory), and trees with longer paths or other file sizes than
   these.
 - Reached-where: (a) 500,000 x 1, (b) 333,333 x 3 and (c) 500,000 x 3 all end at the pre-walk expectation. Raised (past
